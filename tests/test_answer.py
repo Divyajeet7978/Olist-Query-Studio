@@ -69,3 +69,27 @@ def test_returns_none_when_ollama_fails_or_there_are_no_rows(monkeypatch) -> Non
 
     assert answer.describe_result("Slowest?", CYPHER, ROWS, Settings()) is None
     assert answer.describe_result("Slowest?", CYPHER, [], Settings()) is None
+
+
+@pytest.mark.parametrize("sentence", ["It averaged −20.84 days.", "It averaged -20.84 days."])
+def test_rejects_a_sign_flip(sentence: str) -> None:
+    assert not answer.numbers_are_grounded(sentence, ROWS, "Which product is slowest?")
+
+
+def test_accepts_negative_values_and_hyphenated_text() -> None:
+    rows = [{"month": "2018-03", "change": -4.5}]
+
+    assert answer.numbers_are_grounded("In 2018-03 the change was -4.5.", rows, "Change by month")
+
+
+def test_skips_the_summary_when_rows_would_be_left_out(monkeypatch) -> None:
+    calls = []
+    monkeypatch.setattr(
+        answer,
+        "chat_structured",
+        lambda messages, model, settings: calls.append(messages) or model(answer="x"),
+    )
+    rows = [{"n": index} for index in range(answer.MAX_SUMMARY_ROWS + 1)]
+
+    assert answer.describe_result("List them", CYPHER, rows, Settings()) is None
+    assert calls == []

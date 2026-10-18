@@ -9,7 +9,8 @@ from app.models import ResultSummary
 from app.ollama_client import OllamaError, chat_structured
 
 MAX_SUMMARY_ROWS = 20
-_NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+# A leading minus counts unless it joins digits, as in "2018-03".
+_NUMBER = re.compile(r"(?:(?<![\w.])[-\u2212])?\d[\d,]*(?:\.\d+)?")
 
 _SYSTEM_PROMPT = """\
 You answer an analytics question in plain English, using only the query result rows
@@ -29,7 +30,10 @@ with every row.
 
 
 def _numbers(text: str) -> list[str]:
-    return [match.rstrip(",").replace(",", "") for match in _NUMBER.findall(text)]
+    return [
+        match.rstrip(",").replace(",", "").replace("\u2212", "-")
+        for match in _NUMBER.findall(text)
+    ]
 
 
 def numbers_are_grounded(
@@ -59,16 +63,16 @@ def numbers_are_grounded(
 def describe_result(
     question: str, cypher: str, rows: list[dict[str, Any]], settings: Settings
 ) -> str | None:
-    if not rows:
+    # Larger results are left to the table rather than summarized in part.
+    if not rows or len(rows) > MAX_SUMMARY_ROWS:
         return None
-    sample = rows[:MAX_SUMMARY_ROWS]
     messages = [
         {"role": "system", "content": _SYSTEM_PROMPT},
         {
             "role": "user",
             "content": (
                 f"Question: {question}\nCypher: {cypher}\n"
-                f"Rows ({len(sample)} of {len(rows)}): {json.dumps(sample)}"
+                f"Rows: {json.dumps(rows)}"
             ),
         },
     ]
@@ -76,6 +80,6 @@ def describe_result(
         sentence = chat_structured(messages, ResultSummary, settings).answer.strip()
     except OllamaError:
         return None
-    if not sentence or not numbers_are_grounded(sentence, sample, question):
+    if not sentence or not numbers_are_grounded(sentence, rows, question):
         return None
     return sentence
