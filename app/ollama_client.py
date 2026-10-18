@@ -68,6 +68,7 @@ Security and query rules:
 - Use $parameters for dates, IDs, and other user-provided values; include every referenced parameter in the parameters object. For date windows, pass ISO datetime strings and convert them with datetime($parameter).
 - Use a LIMIT of at most 100 for ranking/list questions. For aggregate summaries, return only the requested groups.
 - For "revenue"/sales questions, use the stated delivered-order item GMV definition unless the user explicitly asks for payments.
+- Filter on status 'delivered' only for item GMV, delivery-time measures, or when the question says delivered; otherwise include orders of every status.
 - Do not combine item prices with payment values.
 - Round BRL totals to two decimal places with round(sum(value) * 100) / 100.
 - Use explicit, half-open datetime ranges for calendar periods (start inclusive, next period start exclusive); group months with substring(toString(dateValue), 0, 7).
