@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import logging
+from typing import TypeVar
 
 import httpx
+from pydantic import BaseModel
 
 from app.config import Settings
 from app.models import GeneratedCypher
 
 logger = logging.getLogger(__name__)
+ResponseModel = TypeVar("ResponseModel", bound=BaseModel)
 
 OLLAMA_TIMEOUT_SECONDS = 180.0
 
@@ -109,10 +112,18 @@ def generate_cypher(
             ]
         )
 
+    return chat_structured(messages, GeneratedCypher, settings)
+
+
+def chat_structured(
+    messages: list[dict[str, str]],
+    response_model: type[ResponseModel],
+    settings: Settings,
+) -> ResponseModel:
     payload = {
         "model": settings.ollama_model,
         "stream": False,
-        "format": GeneratedCypher.model_json_schema(),
+        "format": response_model.model_json_schema(),
         "options": {"temperature": 0},
         "messages": messages,
     }
@@ -133,7 +144,7 @@ def generate_cypher(
 
     try:
         content = response.json()["message"]["content"]
-        return GeneratedCypher.model_validate_json(content)
+        return response_model.model_validate_json(content)
     except (KeyError, TypeError, ValueError) as exc:
         logger.exception("Ollama returned an invalid structured response")
         raise OllamaError(

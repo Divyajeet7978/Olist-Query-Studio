@@ -4,6 +4,7 @@ from time import perf_counter
 
 from fastapi import FastAPI, HTTPException
 
+from app.answer import describe_result
 from app.config import get_settings
 from app.evaluation import evaluate_benchmarks
 from app.models import (
@@ -52,13 +53,17 @@ def query_olist(request: QueryRequest) -> QueryResponse:
             status_code=422, detail=str(execution.error)
         ) from execution.error
 
+    rows = execution.rows or []
     return QueryResponse(
         status="query",
         cypher=execution.cypher or "",
         parameters=generated.parameters,
         explanation=generated.explanation,
         assumptions=generated.assumptions,
-        rows=execution.rows or [],
+        answer=describe_result(
+            request.question, execution.cypher or "", rows, settings
+        ),
+        rows=rows,
         truncated=execution.truncated,
         warnings=execution.warnings,
         duration_ms=round((perf_counter() - started_at) * 1000),

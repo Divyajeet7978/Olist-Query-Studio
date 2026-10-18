@@ -7,6 +7,7 @@ A local natural-language-to-Cypher workbench for the Olist Brazilian e-commerce 
 - Streamlit presents the query form, results, and evaluation.
 - FastAPI provides `/api/query`, `/api/evaluate`, and `/health`.
 - Ollama produces structured Cypher using the graph schema and metric definitions.
+- After a query runs, Ollama describes the result in a sentence. Every number in the sentence must match a result value or the question; otherwise the sentence is dropped and only the table is shown.
 - Neo4j stores the Olist graph and enforces read-only access for the application account.
 
 The benchmark cases and expected results are in [`olist_benchmarks.json`](./olist_benchmarks.json). Item GMV means the sum of item prices for delivered orders; freight and payment totals are separate measures.

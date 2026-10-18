@@ -8,8 +8,11 @@ from app.config import get_settings
 from app.ollama_client import OLLAMA_TIMEOUT_SECONDS
 
 settings = get_settings()
-# One generation plus one correction attempt, each followed by a query run.
-QUERY_REQUEST_TIMEOUT = 2 * (OLLAMA_TIMEOUT_SECONDS + settings.query_timeout_seconds) + 30
+# One generation plus one correction attempt, each followed by a query run,
+# then one call to describe the result.
+QUERY_REQUEST_TIMEOUT = (
+    3 * OLLAMA_TIMEOUT_SECONDS + 2 * settings.query_timeout_seconds + 30
+)
 
 
 def _error_detail(response: httpx.Response) -> str:
@@ -53,6 +56,9 @@ if st.button("Run query", type="primary", disabled=not question.strip()):
                 st.info(result["explanation"])
             else:
                 st.caption(f"Completed in {result['duration_ms']} ms")
+                if result["answer"]:
+                    st.success(result["answer"])
+                    st.caption("Summary of the result rows below; check it against the table.")
                 st.subheader("Cypher query")
                 st.code(result["cypher"], language="cypher")
                 if result["parameters"]:

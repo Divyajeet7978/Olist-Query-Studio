@@ -27,12 +27,17 @@ class GeneratedCypher(BaseModel):
         return parameters
 
 
+class ResultSummary(BaseModel):
+    answer: str
+
+
 class QueryResponse(BaseModel):
     status: Literal["query", "clarification"]
     cypher: str
     parameters: dict[str, Any]
     explanation: str
     assumptions: list[str]
+    answer: str | None = None
     rows: list[dict[str, Any]] = Field(default_factory=list)
     truncated: bool = False
     warnings: list[str] = Field(default_factory=list)
