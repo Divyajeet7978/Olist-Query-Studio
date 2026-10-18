@@ -91,3 +91,67 @@ def test_clarification_is_not_counted_as_prepared(monkeypatch) -> None:
 
     assert not result.generation_success
     assert result.error == "Which year?"
+
+
+def _patch(monkeypatch, generated, results):
+    import app.query_pipeline as pipeline
+
+    generated, results = iter(generated), iter(results)
+    repairs = []
+
+    def fake_generate(question, settings, repair=None):
+        repairs.append(repair)
+        return next(generated)
+
+    def fake_run(query, parameters, settings):
+        result = next(results)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    monkeypatch.setattr(pipeline, "generate_cypher", fake_generate)
+    monkeypatch.setattr(pipeline, "run_read_query", fake_run)
+    return repairs
+
+
+def test_all_null_column_triggers_one_repair(monkeypatch) -> None:
+    repairs = _patch(
+        monkeypatch,
+        [_generated("MATCH (n) RETURN 1 AS a"), _generated("MATCH (n) RETURN 2 AS a")],
+        [([{"name": None, "days": 12.5}], False), ([{"name": "auto", "days": 35.5}], False)],
+    )
+
+    result = generate_and_run("Slowest product?", Settings())
+
+    assert result.rows == [{"name": "auto", "days": 35.5}]
+    assert result.warnings == []
+    assert "name" in repairs[1][1]
+
+
+def test_keeps_warning_when_repaired_column_is_still_null(monkeypatch) -> None:
+    _patch(
+        monkeypatch,
+        [_generated("MATCH (n) RETURN 1 AS a"), _generated("MATCH (n) RETURN 2 AS a")],
+        [([{"answeredAt": None}], False), ([{"answeredAt": None}], False)],
+    )
+
+    result = generate_and_run("Latest answer?", Settings())
+
+    assert result.error is None
+    assert result.rows == [{"answeredAt": None}]
+    assert "answeredAt" in result.warnings[0]
+
+
+def test_falls_back_to_first_rows_when_repair_fails(monkeypatch) -> None:
+    _patch(
+        monkeypatch,
+        [_generated("MATCH (n) RETURN 1 AS a"), _generated("MATCH (n) RETURN 2 AS a")],
+        [([{"name": None, "days": 12.5}], False), DatabaseQueryError("broken")],
+    )
+
+    result = generate_and_run("Slowest product?", Settings())
+
+    assert result.error is None
+    assert result.cypher == "MATCH (n) RETURN 1 AS a"
+    assert result.rows == [{"name": None, "days": 12.5}]
+    assert "name" in result.warnings[0]

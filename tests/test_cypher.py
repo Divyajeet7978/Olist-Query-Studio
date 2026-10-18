@@ -1,6 +1,10 @@
 import pytest
 
-from app.cypher import CypherValidationError, validate_read_query
+from app.cypher import (
+    CypherValidationError,
+    find_label_property_mismatches,
+    validate_read_query,
+)
 
 
 @pytest.mark.parametrize(
@@ -57,3 +61,35 @@ def test_accepts_admin_words_as_aliases_and_markers_inside_strings(query: str) -
 def test_rejects_comment_that_starts_outside_a_string_literal() -> None:
     with pytest.raises(CypherValidationError):
         validate_read_query("MATCH (n) /* 'x */ CREATE (m) RETURN m '")
+
+
+LABEL_PROPERTIES = {
+    "Order": {"status", "purchaseAt", "deliveredAt"},
+    "Product": {"productId", "categoryName"},
+    "Category": {"categoryName", "nameEnglish"},
+}
+
+
+def test_reports_property_read_from_the_wrong_label() -> None:
+    query = (
+        "MATCH (o:Order)-[:HAS_ITEM]->(i:OrderItem)-[:OF_PRODUCT]->(p:Product) "
+        "RETURN p.nameEnglish AS productName, avg(o.purchaseAt) AS a"
+    )
+
+    [problem] = find_label_property_mismatches(query, LABEL_PROPERTIES)
+
+    assert "Product has no property nameEnglish" in problem
+    assert "Category" in problem
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "MATCH (p:Product)-[:IN_CATEGORY]->(c:Category) RETURN c.nameEnglish AS name",
+        "MATCH (o:Order) RETURN duration.inSeconds(o.purchaseAt, o.deliveredAt).seconds / 86400.0 AS d",
+        "MATCH (x:Product) RETURN x.productId AS id UNION MATCH (x:Category) RETURN x.nameEnglish AS id",
+        "MATCH (o:Order) WHERE o.status = 'p.nameEnglish' RETURN count(o) AS orders",
+    ],
+)
+def test_ignores_valid_properties_functions_rebound_variables_and_strings(query: str) -> None:
+    assert find_label_property_mismatches(query, LABEL_PROPERTIES) == []

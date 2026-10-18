@@ -8,6 +8,7 @@ from neo4j import Driver, GraphDatabase, READ_ACCESS, Result
 from neo4j.exceptions import Neo4jError
 
 from app.config import Settings
+from app.cypher import find_label_property_mismatches
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +51,26 @@ def _get_driver(uri: str, username: str, password: str) -> Driver:
     return GraphDatabase.driver(uri, auth=(username, password), connection_timeout=5)
 
 
+@lru_cache(maxsize=1)
+def _label_properties(
+    uri: str, username: str, password: str, database: str
+) -> dict[str, set[str]]:
+    label_properties: dict[str, set[str]] = {}
+    with _get_driver(uri, username, password).session(
+        database=database, default_access_mode=READ_ACCESS
+    ) as session:
+        records = session.run(
+            "CALL db.schema.nodeTypeProperties() YIELD nodeLabels, propertyName "
+            "RETURN nodeLabels, propertyName"
+        )
+        for record in records:
+            for label in record["nodeLabels"]:
+                properties = label_properties.setdefault(label, set())
+                if record["propertyName"] is not None:
+                    properties.add(record["propertyName"])
+    return label_properties
+
+
 def run_read_query(
     query: str,
     parameters: dict[str, Any],
@@ -64,6 +85,20 @@ def run_read_query(
         settings.neo4j_uri, settings.neo4j_username, settings.neo4j_password
     )
     try:
+        mismatches = find_label_property_mismatches(
+            query,
+            _label_properties(
+                settings.neo4j_uri,
+                settings.neo4j_username,
+                settings.neo4j_password,
+                settings.neo4j_database,
+            ),
+        )
+        if mismatches:
+            raise DatabaseQueryError(
+                "The query reads properties from the wrong node label: "
+                + " ".join(mismatches)
+            )
         with driver.session(
             database=settings.neo4j_database,
             default_access_mode=READ_ACCESS,

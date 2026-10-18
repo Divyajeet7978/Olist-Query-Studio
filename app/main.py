@@ -60,6 +60,7 @@ def query_olist(request: QueryRequest) -> QueryResponse:
         assumptions=generated.assumptions,
         rows=execution.rows or [],
         truncated=execution.truncated,
+        warnings=execution.warnings,
         duration_ms=round((perf_counter() - started_at) * 1000),
     )
 

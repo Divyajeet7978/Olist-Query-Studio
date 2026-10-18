@@ -68,6 +68,8 @@ if st.button("Run query", type="primary", disabled=not question.strip()):
                         f"Showing the first {settings.max_result_rows} rows. "
                         "Refine the question to narrow the result."
                     )
+                for warning in result["warnings"]:
+                    st.warning(warning)
                 st.subheader(f"Results ({len(result['rows'])} rows)")
                 if result["rows"]:
                     st.dataframe(pd.DataFrame(result["rows"]), use_container_width=True)

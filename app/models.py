@@ -35,6 +35,7 @@ class QueryResponse(BaseModel):
     assumptions: list[str]
     rows: list[dict[str, Any]] = Field(default_factory=list)
     truncated: bool = False
+    warnings: list[str] = Field(default_factory=list)
     duration_ms: int | None = None
 
 

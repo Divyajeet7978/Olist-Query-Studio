@@ -49,5 +49,16 @@ def test_reference_cypher_still_produces_expected_rows(case: dict) -> None:
     ],
 )
 def test_rejects_queries_that_reference_unknown_schema(query: str) -> None:
-    with pytest.raises(DatabaseQueryError, match="does not exist"):
+    with pytest.raises(DatabaseQueryError, match="does not exist|has no property"):
+        run_read_query(query, {}, SETTINGS)
+
+
+def test_rejects_property_read_from_the_wrong_label() -> None:
+    query = (
+        "MATCH (o:Order {status: 'delivered'})-[:HAS_ITEM]->(i:OrderItem)"
+        "-[:OF_PRODUCT]->(p:Product) RETURN p.nameEnglish AS productName, "
+        "count(i) AS items"
+    )
+
+    with pytest.raises(DatabaseQueryError, match="Product has no property nameEnglish"):
         run_read_query(query, {}, SETTINGS)

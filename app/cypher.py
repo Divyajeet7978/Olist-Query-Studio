@@ -32,6 +32,32 @@ _DISALLOWED = {
 }
 _STRING_LITERAL = re.compile(r"""'(?:\\.|''|[^'\\])*'|"(?:\\.|""|[^"\\])*" """.strip())
 _TOKEN = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
+_NODE_BINDING = re.compile(r"\(\s*([A-Za-z_]\w*)\s*:\s*([A-Za-z_]\w*)")
+_PROPERTY_ACCESS = re.compile(r"(?<![\w.])([A-Za-z_]\w*)\.([A-Za-z_]\w*)")
+
+
+def find_label_property_mismatches(
+    query: str, label_properties: dict[str, set[str]]
+) -> list[str]:
+    code = _STRING_LITERAL.sub("''", query)
+    labels_by_variable: dict[str, set[str]] = {}
+    for variable, label in _NODE_BINDING.findall(code):
+        labels_by_variable.setdefault(variable, set()).add(label)
+
+    problems: list[str] = []
+    for variable, prop in dict.fromkeys(_PROPERTY_ACCESS.findall(code)):
+        labels = labels_by_variable.get(variable, set())
+        # Skip unbound names (functions, aliases) and variables reused with
+        # different labels, such as in separate UNION branches.
+        if len(labels) != 1:
+            continue
+        [label] = labels
+        if label not in label_properties or prop in label_properties[label]:
+            continue
+        owners = sorted(name for name, props in label_properties.items() if prop in props)
+        hint = f" (it exists on {', '.join(owners)})" if owners else ""
+        problems.append(f"{label} has no property {prop}{hint}.")
+    return problems
 
 
 def validate_read_query(query: str) -> str:
