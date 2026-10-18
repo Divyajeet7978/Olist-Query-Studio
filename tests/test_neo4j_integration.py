@@ -66,3 +66,14 @@ def test_rejects_property_read_from_the_wrong_label() -> None:
 
     with pytest.raises(DatabaseQueryError, match="Product has no property nameEnglish"):
         run_read_query(query, {}, SETTINGS)
+
+
+def test_rejects_relationship_followed_in_the_wrong_direction() -> None:
+    query = (
+        "MATCH (o:Order {status: 'delivered'})-[:PLACED]->(c:Customer) "
+        "RETURN c.state AS state, count(o) AS orders"
+    )
+
+    with pytest.raises(DatabaseQueryError, match="PLACED goes from Customer to Order") as error:
+        run_read_query(query, {}, SETTINGS)
+    assert error.value.category == "wrong_direction"

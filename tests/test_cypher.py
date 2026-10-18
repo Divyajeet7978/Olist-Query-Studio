@@ -3,6 +3,7 @@ import pytest
 from app.cypher import (
     CypherValidationError,
     find_label_property_mismatches,
+    find_relationship_direction_mismatches,
     validate_read_query,
 )
 
@@ -93,3 +94,41 @@ def test_reports_property_read_from_the_wrong_label() -> None:
 )
 def test_ignores_valid_properties_functions_rebound_variables_and_strings(query: str) -> None:
     assert find_label_property_mismatches(query, LABEL_PROPERTIES) == []
+
+
+RELATIONSHIPS = {
+    ("Customer", "PLACED", "Order"),
+    ("Order", "HAS_ITEM", "OrderItem"),
+    ("OrderItem", "SOLD_BY", "Seller"),
+}
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "MATCH (o:Order {status: 'delivered'})-[:PLACED]->(c:Customer) RETURN count(o) AS n",
+        "MATCH (c:Customer)<-[:PLACED]-(o:Order) RETURN count(o) AS n",
+        "MATCH (c:Customer) MATCH (o:Order)-[:PLACED]->(c) RETURN count(o) AS n",
+        "MATCH (:Seller)<-[:HAS_ITEM]-(i:OrderItem) RETURN count(i) AS n",
+    ],
+)
+def test_reports_relationships_written_in_the_wrong_direction(query: str) -> None:
+    problems = find_relationship_direction_mismatches(query, RELATIONSHIPS)
+
+    assert len(problems) == 1
+    assert "goes from" in problems[0] or "does not connect" in problems[0]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "MATCH (c:Customer)-[:PLACED]->(o:Order {status: 'delivered'})-[:HAS_ITEM]->(i:OrderItem)-[:SOLD_BY]->(s:Seller) RETURN count(i) AS n",
+        "MATCH (o:Order)<-[:PLACED]-(c:Customer) RETURN count(o) AS n",
+        "MATCH (o:Order)-[:PLACED]-(c:Customer) RETURN count(o) AS n",
+        "MATCH (x)-[:PLACED]->(o:Order) RETURN count(o) AS n",
+        "MATCH (c:Customer)-[p:PLACED]->(o) WHERE c.state = '(a:Order)-[:PLACED]->(b:Customer)' RETURN count(o) AS n",
+        "MATCH (o:Order) WHERE NOT (o)-[:HAS_ITEM]->(:OrderItem) RETURN count(o) AS n",
+    ],
+)
+def test_accepts_correct_undirected_unlabelled_and_quoted_patterns(query: str) -> None:
+    assert find_relationship_direction_mismatches(query, RELATIONSHIPS) == []

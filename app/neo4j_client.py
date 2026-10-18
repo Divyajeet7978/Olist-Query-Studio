@@ -8,7 +8,10 @@ from neo4j import Driver, GraphDatabase, READ_ACCESS, Result
 from neo4j.exceptions import Neo4jError
 
 from app.config import Settings
-from app.cypher import find_label_property_mismatches
+from app.cypher import (
+    find_label_property_mismatches,
+    find_relationship_direction_mismatches,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +77,27 @@ def _label_properties(
     return label_properties
 
 
+@lru_cache(maxsize=1)
+def _relationships(
+    uri: str, username: str, password: str, database: str
+) -> set[tuple[str, str, str]]:
+    with _get_driver(uri, username, password).session(
+        database=database, default_access_mode=READ_ACCESS
+    ) as session:
+        records = session.run(
+            "CALL db.schema.visualization() YIELD relationships "
+            "UNWIND relationships AS relationship "
+            "RETURN labels(startNode(relationship)) AS start, "
+            "type(relationship) AS type, labels(endNode(relationship)) AS end"
+        )
+        return {
+            (start, record["type"], end)
+            for record in records
+            for start in record["start"]
+            for end in record["end"]
+        }
+
+
 def run_read_query(
     query: str,
     parameters: dict[str, Any],
@@ -103,6 +127,21 @@ def run_read_query(
                 "The query reads properties from the wrong node label: "
                 + " ".join(mismatches),
                 category="wrong_label_property",
+            )
+        wrong_directions = find_relationship_direction_mismatches(
+            query,
+            _relationships(
+                settings.neo4j_uri,
+                settings.neo4j_username,
+                settings.neo4j_password,
+                settings.neo4j_database,
+            ),
+        )
+        if wrong_directions:
+            raise DatabaseQueryError(
+                "The query follows relationships the graph does not have: "
+                + " ".join(wrong_directions),
+                category="wrong_direction",
             )
         with driver.session(
             database=settings.neo4j_database,

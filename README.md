@@ -67,6 +67,7 @@ Open the Streamlit URL printed in the terminal, usually `http://localhost:8501`.
 - Neo4j access uses a dedicated account with only `ACCESS` and `MATCH` privileges.
 - Queries run in read mode with a transaction timeout; the response contains at most 200 rows.
 - Each query is first checked with `EXPLAIN`; one that names a label, relationship type, or property key missing from the database is rejected instead of silently returning no data.
+- A query that reads a property from the wrong node label, or follows a relationship in a direction the graph does not have, is rejected before it runs, so the correction attempt can fix it.
 - If a query fails validation or execution, the app makes one correction attempt, then validates and runs the revised query through the same safeguards.
 - The model may decline instead of writing a query: `clarification` when the question is missing a detail or has several readings, `unsupported` when the graph lacks the data or cannot establish the answer (for example salaries or fraud risk), and `unsafe` when the request asks to change data. Declined requests are never run.
 
@@ -76,7 +77,7 @@ The validator is a secondary check. Neo4j's privileges are the write barrier.
 
 The evaluation endpoint reports query preparation, execution, and result matching separately. Numeric values use a small tolerance. Column names and column order do not affect matching; row order is ignored for set-like results and checked for ranked results. Cases with an `expectedStatus` instead of expected rows check that the model declines the request with that status.
 
-Every attempt is recorded with its Cypher, whether it passed validation, and an error category (`validation`, `unknown_schema`, `wrong_label_property`, `database`, or `empty_column`) rather than the raw error text. The evaluation reports how many questions needed a correction and how many of those then matched. Pass `"max_attempts": 1` to `/api/evaluate`, or clear the checkbox in the UI, to measure a no-retry baseline with the same safeguards.
+Every attempt is recorded with its Cypher, whether it passed validation, and an error category (`validation`, `unknown_schema`, `wrong_label_property`, `wrong_direction`, `database`, or `empty_column`) rather than the raw error text. The evaluation reports how many questions needed a correction and how many of those then matched. Pass `"max_attempts": 1` to `/api/evaluate`, or clear the checkbox in the UI, to measure a no-retry baseline with the same safeguards.
 
 Run the tests with `.\.venv\Scripts\python.exe -m pytest`. When the local Neo4j database is reachable, the integration tests also run every benchmark's `referenceCypher` and confirm it still returns the expected rows, which catches drift after a re-import; otherwise they are skipped.
 
