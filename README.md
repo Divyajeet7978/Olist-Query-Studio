@@ -77,7 +77,7 @@ The evaluation endpoint reports query preparation, execution, and result matchin
 
 Run the tests with `.\.venv\Scripts\python.exe -m pytest`. When the local Neo4j database is reachable, the integration tests also run every benchmark's `referenceCypher` and confirm it still returns the expected rows, which catches drift after a re-import; otherwise they are skipped.
 
-The benchmark is intentionally small and tied to this imported dataset. Passing it does not establish that every generated query is correct; review the Cypher and assumptions for questions outside the benchmark.
+The benchmark covers orders, delivery, customers, sellers, products, payments, and reviews, and is tied to this imported dataset. Passing it does not establish that every generated query is correct; review the Cypher and assumptions for questions outside the benchmark.
 
 ## Dataset
 

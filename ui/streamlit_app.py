@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import json
+
 import httpx
 import pandas as pd
 import streamlit as st
 
 from app.config import get_settings
+from app.evaluation import BENCHMARK_PATH
 from app.ollama_client import OLLAMA_TIMEOUT_SECONDS
 
 settings = get_settings()
@@ -87,7 +90,10 @@ st.subheader("Evaluation")
 st.write(
     "Compare query results with verified answers for a fixed set of Olist questions."
 )
-case_limit = st.slider("Questions to evaluate", min_value=1, max_value=20, value=3)
+case_count = len(json.loads(BENCHMARK_PATH.read_text(encoding="utf-8"))["cases"])
+case_limit = st.slider(
+    "Questions to evaluate", min_value=1, max_value=case_count, value=3
+)
 if st.button("Run evaluation"):
     with st.spinner(f"Evaluating {case_limit} questions..."):
         try:

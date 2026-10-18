@@ -45,7 +45,7 @@ class QueryResponse(BaseModel):
 
 
 class EvaluationRequest(BaseModel):
-    limit: int = Field(default=3, ge=1, le=20)
+    limit: int = Field(default=3, ge=1, le=200)
 
 
 class EvaluationCaseResult(BaseModel):

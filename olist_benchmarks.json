@@ -440,6 +440,1007 @@
           "payments": 18
         }
       ]
+    },
+    {
+      "id": "order-count",
+      "question": "How many orders are in the dataset?",
+      "referenceCypher": "MATCH (o:Order) RETURN count(o) AS orders",
+      "expectedRows": [
+        {
+          "orders": 99441
+        }
+      ]
+    },
+    {
+      "id": "orders-2016",
+      "question": "How many orders were purchased in 2016?",
+      "referenceCypher": "MATCH (o:Order) WHERE o.purchaseAt >= datetime('2016-01-01T00:00:00') AND o.purchaseAt < datetime('2017-01-01T00:00:00') RETURN count(o) AS orders",
+      "expectedRows": [
+        {
+          "orders": 329
+        }
+      ]
+    },
+    {
+      "id": "orders-per-year",
+      "question": "How many orders were purchased in each year?",
+      "referenceCypher": "MATCH (o:Order) RETURN o.purchaseAt.year AS year, count(o) AS orders ORDER BY year",
+      "expectedRows": [
+        {
+          "year": 2016,
+          "orders": 329
+        },
+        {
+          "year": 2017,
+          "orders": 45101
+        },
+        {
+          "year": 2018,
+          "orders": 54011
+        }
+      ]
+    },
+    {
+      "id": "busiest-month-2017",
+      "question": "Which month of 2017 had the most orders purchased, and how many? Give the month as YYYY-MM.",
+      "referenceCypher": "MATCH (o:Order) WHERE o.purchaseAt >= datetime('2017-01-01T00:00:00') AND o.purchaseAt < datetime('2018-01-01T00:00:00') RETURN substring(toString(o.purchaseAt), 0, 7) AS month, count(o) AS orders ORDER BY orders DESC LIMIT 1",
+      "expectedRows": [
+        {
+          "month": "2017-11",
+          "orders": 7544
+        }
+      ]
+    },
+    {
+      "id": "orders-november-2017",
+      "question": "How many orders were purchased in November 2017?",
+      "referenceCypher": "MATCH (o:Order) WHERE o.purchaseAt >= datetime('2017-11-01T00:00:00') AND o.purchaseAt < datetime('2017-12-01T00:00:00') RETURN count(o) AS orders",
+      "expectedRows": [
+        {
+          "orders": 7544
+        }
+      ]
+    },
+    {
+      "id": "busiest-weekday",
+      "question": "On which day of the week are the most orders purchased? Give the day number (1 = Monday) and the order count.",
+      "referenceCypher": "MATCH (o:Order) RETURN o.purchaseAt.dayOfWeek AS day, count(o) AS orders ORDER BY orders DESC LIMIT 1",
+      "expectedRows": [
+        {
+          "day": 1,
+          "orders": 16196
+        }
+      ]
+    },
+    {
+      "id": "busiest-hour",
+      "question": "At which hour of the day (0-23) are the most orders purchased, and how many?",
+      "referenceCypher": "MATCH (o:Order) RETURN o.purchaseAt.hour AS hour, count(o) AS orders ORDER BY orders DESC LIMIT 1",
+      "expectedRows": [
+        {
+          "hour": 16,
+          "orders": 6675
+        }
+      ]
+    },
+    {
+      "id": "orders-q1-2018",
+      "question": "How many orders were purchased in the first quarter of 2018?",
+      "referenceCypher": "MATCH (o:Order) WHERE o.purchaseAt >= datetime('2018-01-01T00:00:00') AND o.purchaseAt < datetime('2018-04-01T00:00:00') RETURN count(o) AS orders",
+      "expectedRows": [
+        {
+          "orders": 21208
+        }
+      ]
+    },
+    {
+      "id": "orders-not-delivered",
+      "question": "How many orders have a status other than delivered?",
+      "referenceCypher": "MATCH (o:Order) WHERE o.status <> 'delivered' RETURN count(o) AS orders",
+      "expectedRows": [
+        {
+          "orders": 2963
+        }
+      ]
+    },
+    {
+      "id": "delivered-orders-2018",
+      "question": "How many orders purchased in 2018 were delivered?",
+      "referenceCypher": "MATCH (o:Order {status: 'delivered'}) WHERE o.purchaseAt >= datetime('2018-01-01T00:00:00') AND o.purchaseAt < datetime('2019-01-01T00:00:00') RETURN count(o) AS orders",
+      "expectedRows": [
+        {
+          "orders": 52783
+        }
+      ]
+    },
+    {
+      "id": "unavailable-orders",
+      "question": "How many orders have the status unavailable?",
+      "referenceCypher": "MATCH (o:Order {status: 'unavailable'}) RETURN count(o) AS orders",
+      "expectedRows": [
+        {
+          "orders": 609
+        }
+      ]
+    },
+    {
+      "id": "canceled-orders-2018",
+      "question": "How many orders purchased in 2018 were canceled?",
+      "referenceCypher": "MATCH (o:Order {status: 'canceled'}) WHERE o.purchaseAt >= datetime('2018-01-01T00:00:00') AND o.purchaseAt < datetime('2019-01-01T00:00:00') RETURN count(o) AS orders",
+      "expectedRows": [
+        {
+          "orders": 334
+        }
+      ]
+    },
+    {
+      "id": "longest-delivery-days",
+      "question": "What is the longest time, in days, that a delivered order took to arrive?",
+      "referenceCypher": "MATCH (o:Order {status: 'delivered'}) WHERE o.purchaseAt IS NOT NULL AND o.deliveredAt IS NOT NULL RETURN max(duration.inSeconds(o.purchaseAt, o.deliveredAt).seconds / 86400.0) AS days",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "days": 209.6286111111111
+        }
+      ]
+    },
+    {
+      "id": "shortest-delivery-days",
+      "question": "What is the shortest delivery time in days for a delivered order?",
+      "referenceCypher": "MATCH (o:Order {status: 'delivered'}) WHERE o.purchaseAt IS NOT NULL AND o.deliveredAt IS NOT NULL RETURN min(duration.inSeconds(o.purchaseAt, o.deliveredAt).seconds / 86400.0) AS days",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "days": 0.5334143518518518
+        }
+      ]
+    },
+    {
+      "id": "average-delivery-days-2017",
+      "question": "What was the average delivery time in days for delivered orders purchased in 2017, and how many orders is that based on?",
+      "referenceCypher": "MATCH (o:Order {status: 'delivered'}) WHERE o.purchaseAt IS NOT NULL AND o.deliveredAt IS NOT NULL AND o.purchaseAt >= datetime('2017-01-01T00:00:00') AND o.purchaseAt < datetime('2018-01-01T00:00:00') RETURN count(o) AS orders, avg(duration.inSeconds(o.purchaseAt, o.deliveredAt).seconds / 86400.0) AS days",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "orders": 43426,
+          "days": 13.025526681137782
+        }
+      ]
+    },
+    {
+      "id": "average-delivery-days-by-year",
+      "question": "For delivered orders, what was the average delivery time in days in each purchase year, and how many orders each year?",
+      "referenceCypher": "MATCH (o:Order {status: 'delivered'}) WHERE o.purchaseAt IS NOT NULL AND o.deliveredAt IS NOT NULL RETURN o.purchaseAt.year AS year, count(o) AS orders, avg(duration.inSeconds(o.purchaseAt, o.deliveredAt).seconds / 86400.0) AS days ORDER BY year",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "year": 2016,
+          "orders": 267,
+          "days": 19.676607842627256
+        },
+        {
+          "year": 2017,
+          "orders": 43426,
+          "days": 13.025526681137782
+        },
+        {
+          "year": 2018,
+          "orders": 52777,
+          "days": 12.137693076529589
+        }
+      ]
+    },
+    {
+      "id": "on-time-delivered-orders",
+      "question": "How many delivered orders arrived on or before their estimated delivery date?",
+      "referenceCypher": "MATCH (o:Order {status: 'delivered'}) WHERE o.deliveredAt <= o.estimatedDeliveryAt RETURN count(o) AS orders",
+      "expectedRows": [
+        {
+          "orders": 88644
+        }
+      ]
+    },
+    {
+      "id": "late-deliveries-by-customer-state",
+      "question": "Which three customer states had the most late deliveries (delivered after the estimated date), and how many each?",
+      "referenceCypher": "MATCH (c:Customer)-[:PLACED]->(o:Order {status: 'delivered'}) WHERE o.deliveredAt > o.estimatedDeliveryAt RETURN c.state AS state, count(o) AS lateOrders ORDER BY lateOrders DESC LIMIT 3",
+      "ordered": true,
+      "expectedRows": [
+        {
+          "state": "SP",
+          "lateOrders": 2387
+        },
+        {
+          "state": "RJ",
+          "lateOrders": 1664
+        },
+        {
+          "state": "MG",
+          "lateOrders": 637
+        }
+      ]
+    },
+    {
+      "id": "average-delivery-days-sp",
+      "question": "What is the average delivery time in days for delivered orders to customers in the state SP, and how many orders is that based on?",
+      "referenceCypher": "MATCH (c:Customer {state: 'SP'})-[:PLACED]->(o:Order {status: 'delivered'}) WHERE o.purchaseAt IS NOT NULL AND o.deliveredAt IS NOT NULL RETURN count(o) AS orders, avg(duration.inSeconds(o.purchaseAt, o.deliveredAt).seconds / 86400.0) AS days",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "orders": 40494,
+          "days": 8.761385996084952
+        }
+      ]
+    },
+    {
+      "id": "slowest-customer-state",
+      "question": "Which customer state has the longest average delivery time? Give the state, the number of delivered orders, and the average days.",
+      "referenceCypher": "MATCH (c:Customer)-[:PLACED]->(o:Order {status: 'delivered'}) WHERE o.purchaseAt IS NOT NULL AND o.deliveredAt IS NOT NULL RETURN c.state AS state, count(o) AS orders, avg(duration.inSeconds(o.purchaseAt, o.deliveredAt).seconds / 86400.0) AS days ORDER BY days DESC LIMIT 1",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "state": "RR",
+          "orders": 41,
+          "days": 29.387546014001803
+        }
+      ]
+    },
+    {
+      "id": "deliveries-over-30-days",
+      "question": "How many delivered orders took more than 30 days to arrive?",
+      "referenceCypher": "MATCH (o:Order {status: 'delivered'}) WHERE o.purchaseAt IS NOT NULL AND o.deliveredAt IS NOT NULL AND duration.inSeconds(o.purchaseAt, o.deliveredAt).seconds / 86400.0 > 30 RETURN count(o) AS orders",
+      "expectedRows": [
+        {
+          "orders": 4550
+        }
+      ]
+    },
+    {
+      "id": "average-estimated-days",
+      "question": "On average, how many days after purchase was delivery estimated for delivered orders? Give just the average.",
+      "referenceCypher": "MATCH (o:Order {status: 'delivered'}) WHERE o.estimatedDeliveryAt IS NOT NULL RETURN avg(duration.inSeconds(o.purchaseAt, o.estimatedDeliveryAt).seconds / 86400.0) AS days",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "days": 23.73634705784487
+        }
+      ]
+    },
+    {
+      "id": "average-days-early",
+      "question": "For delivered orders that arrived before their estimated date, how many days early were they on average? Give just the average.",
+      "referenceCypher": "MATCH (o:Order {status: 'delivered'}) WHERE o.deliveredAt < o.estimatedDeliveryAt RETURN avg(duration.inSeconds(o.deliveredAt, o.estimatedDeliveryAt).seconds / 86400.0) AS daysEarly",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "daysEarly": 13.00828017007171
+        }
+      ]
+    },
+    {
+      "id": "average-approval-hours",
+      "question": "Across all orders with an approval time, how many hours passed on average between purchase and payment approval? Give just the average.",
+      "referenceCypher": "MATCH (o:Order) WHERE o.approvedAt IS NOT NULL RETURN avg(duration.inSeconds(o.purchaseAt, o.approvedAt).seconds / 3600.0) AS hours",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "hours": 10.419094301919586
+        }
+      ]
+    },
+    {
+      "id": "average-days-to-carrier",
+      "question": "For delivered orders, what is the average number of days from purchase until the order was handed to the carrier? Give just the average.",
+      "referenceCypher": "MATCH (o:Order {status: 'delivered'}) WHERE o.carrierAt IS NOT NULL RETURN avg(duration.inSeconds(o.purchaseAt, o.carrierAt).seconds / 86400.0) AS days",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "days": 3.227503724299877
+        }
+      ]
+    },
+    {
+      "id": "delivered-without-delivery-date",
+      "question": "How many delivered orders have no recorded delivery date?",
+      "referenceCypher": "MATCH (o:Order {status: 'delivered'}) WHERE o.deliveredAt IS NULL RETURN count(o) AS orders",
+      "expectedRows": [
+        {
+          "orders": 8
+        }
+      ]
+    },
+    {
+      "id": "unique-customer-count",
+      "question": "How many unique customers are there?",
+      "referenceCypher": "MATCH (c:Customer) RETURN count(DISTINCT c.uniqueCustomerId) AS customers",
+      "expectedRows": [
+        {
+          "customers": 96096
+        }
+      ]
+    },
+    {
+      "id": "customer-state-count",
+      "question": "How many different states do customers come from?",
+      "referenceCypher": "MATCH (c:Customer) RETURN count(DISTINCT c.state) AS states",
+      "expectedRows": [
+        {
+          "states": 27
+        }
+      ]
+    },
+    {
+      "id": "top-customer-cities",
+      "question": "Which five cities have the most unique customers, and how many each?",
+      "referenceCypher": "MATCH (c:Customer) RETURN c.city AS city, count(DISTINCT c.uniqueCustomerId) AS customers ORDER BY customers DESC LIMIT 5",
+      "ordered": true,
+      "expectedRows": [
+        {
+          "city": "sao paulo",
+          "customers": 14984
+        },
+        {
+          "city": "rio de janeiro",
+          "customers": 6620
+        },
+        {
+          "city": "belo horizonte",
+          "customers": 2672
+        },
+        {
+          "city": "brasilia",
+          "customers": 2069
+        },
+        {
+          "city": "curitiba",
+          "customers": 1465
+        }
+      ]
+    },
+    {
+      "id": "customers-in-rj",
+      "question": "How many unique customers are in the state RJ?",
+      "referenceCypher": "MATCH (c:Customer {state: 'RJ'}) RETURN count(DISTINCT c.uniqueCustomerId) AS customers",
+      "expectedRows": [
+        {
+          "customers": 12384
+        }
+      ]
+    },
+    {
+      "id": "most-orders-by-one-customer",
+      "question": "What is the largest number of orders placed by a single unique customer?",
+      "referenceCypher": "MATCH (c:Customer)-[:PLACED]->(o:Order) WITH c.uniqueCustomerId AS customer, count(o) AS orders RETURN max(orders) AS orders",
+      "expectedRows": [
+        {
+          "orders": 17
+        }
+      ]
+    },
+    {
+      "id": "customers-with-three-orders",
+      "question": "How many unique customers placed at least three orders?",
+      "referenceCypher": "MATCH (c:Customer)-[:PLACED]->(o:Order) WITH c.uniqueCustomerId AS customer, count(o) AS orders WHERE orders >= 3 RETURN count(customer) AS customers",
+      "expectedRows": [
+        {
+          "customers": 252
+        }
+      ]
+    },
+    {
+      "id": "orders-from-sp",
+      "question": "How many orders were placed by customers in the state SP?",
+      "referenceCypher": "MATCH (c:Customer {state: 'SP'})-[:PLACED]->(o:Order) RETURN count(o) AS orders",
+      "expectedRows": [
+        {
+          "orders": 41746
+        }
+      ]
+    },
+    {
+      "id": "average-orders-per-customer",
+      "question": "On average, how many orders does each unique customer place? Give just the average.",
+      "referenceCypher": "MATCH (c:Customer)-[:PLACED]->(o:Order) WITH c.uniqueCustomerId AS customer, count(o) AS orders RETURN avg(orders) AS averageOrders",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "averageOrders": 1.034808941058935
+        }
+      ]
+    },
+    {
+      "id": "seller-count",
+      "question": "How many sellers are there?",
+      "referenceCypher": "MATCH (s:Seller) RETURN count(s) AS sellers",
+      "expectedRows": [
+        {
+          "sellers": 3095
+        }
+      ]
+    },
+    {
+      "id": "seller-state-count",
+      "question": "How many different states are sellers located in?",
+      "referenceCypher": "MATCH (s:Seller) RETURN count(DISTINCT s.state) AS states",
+      "expectedRows": [
+        {
+          "states": 23
+        }
+      ]
+    },
+    {
+      "id": "top-seller-states-by-count",
+      "question": "Which three states have the most sellers, and how many each?",
+      "referenceCypher": "MATCH (s:Seller) RETURN s.state AS state, count(s) AS sellers ORDER BY sellers DESC LIMIT 3",
+      "ordered": true,
+      "expectedRows": [
+        {
+          "state": "SP",
+          "sellers": 1849
+        },
+        {
+          "state": "PR",
+          "sellers": 349
+        },
+        {
+          "state": "MG",
+          "sellers": 244
+        }
+      ]
+    },
+    {
+      "id": "top-seller-by-items",
+      "question": "Which seller sold the most items in delivered orders, and how many items?",
+      "referenceCypher": "MATCH (:Order {status: 'delivered'})-[:HAS_ITEM]->(i:OrderItem)-[:SOLD_BY]->(s:Seller) RETURN s.sellerId AS sellerId, count(i) AS items ORDER BY items DESC LIMIT 1",
+      "expectedRows": [
+        {
+          "sellerId": "6560211a19b47992c3666cc44a7e94c0",
+          "items": 1996
+        }
+      ]
+    },
+    {
+      "id": "sellers-with-100-orders",
+      "question": "How many sellers sold items in at least 100 different delivered orders?",
+      "referenceCypher": "MATCH (o:Order {status: 'delivered'})-[:HAS_ITEM]->(:OrderItem)-[:SOLD_BY]->(s:Seller) WITH s, count(DISTINCT o) AS orders WHERE orders >= 100 RETURN count(s) AS sellers",
+      "expectedRows": [
+        {
+          "sellers": 210
+        }
+      ]
+    },
+    {
+      "id": "multi-seller-orders",
+      "question": "How many delivered orders included items from more than one seller?",
+      "referenceCypher": "MATCH (o:Order {status: 'delivered'})-[:HAS_ITEM]->(:OrderItem)-[:SOLD_BY]->(s:Seller) WITH o, count(DISTINCT s) AS sellers WHERE sellers > 1 RETURN count(o) AS orders",
+      "expectedRows": [
+        {
+          "orders": 1275
+        }
+      ]
+    },
+    {
+      "id": "sellers-in-sp",
+      "question": "How many sellers are located in the state SP?",
+      "referenceCypher": "MATCH (s:Seller {state: 'SP'}) RETURN count(s) AS sellers",
+      "expectedRows": [
+        {
+          "sellers": 1849
+        }
+      ]
+    },
+    {
+      "id": "product-count",
+      "question": "How many products are there?",
+      "referenceCypher": "MATCH (p:Product) RETURN count(p) AS products",
+      "expectedRows": [
+        {
+          "products": 32951
+        }
+      ]
+    },
+    {
+      "id": "category-count",
+      "question": "How many product categories are there?",
+      "referenceCypher": "MATCH (c:Category) RETURN count(c) AS categories",
+      "expectedRows": [
+        {
+          "categories": 71
+        }
+      ]
+    },
+    {
+      "id": "products-without-category-name",
+      "question": "How many products have no category name at all?",
+      "referenceCypher": "MATCH (p:Product) WHERE p.categoryName IS NULL RETURN count(p) AS products",
+      "expectedRows": [
+        {
+          "products": 610
+        }
+      ]
+    },
+    {
+      "id": "average-product-weight",
+      "question": "What is the average product weight in grams? Give just the average.",
+      "referenceCypher": "MATCH (p:Product) RETURN avg(p.weightGrams) AS grams",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "grams": 2276.4724877841613
+        }
+      ]
+    },
+    {
+      "id": "heaviest-product-weight",
+      "question": "What is the weight in grams of the heaviest product?",
+      "referenceCypher": "MATCH (p:Product) RETURN max(p.weightGrams) AS grams",
+      "expectedRows": [
+        {
+          "grams": 40425
+        }
+      ]
+    },
+    {
+      "id": "heaviest-category",
+      "question": "Which product category has the highest average product weight in grams, and what is that average?",
+      "referenceCypher": "MATCH (p:Product)-[:IN_CATEGORY]->(c:Category) RETURN c.nameEnglish AS category, avg(p.weightGrams) AS grams ORDER BY grams DESC LIMIT 1",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "category": "furniture_mattress_and_upholstery",
+          "grams": 13190.0
+        }
+      ]
+    },
+    {
+      "id": "products-with-many-photos",
+      "question": "How many products have more than five photos?",
+      "referenceCypher": "MATCH (p:Product) WHERE p.photosQty > 5 RETURN count(p) AS products",
+      "expectedRows": [
+        {
+          "products": 1817
+        }
+      ]
+    },
+    {
+      "id": "largest-categories-by-products",
+      "question": "Which five product categories contain the most products, and how many each?",
+      "referenceCypher": "MATCH (p:Product)-[:IN_CATEGORY]->(c:Category) RETURN c.nameEnglish AS category, count(p) AS products ORDER BY products DESC LIMIT 5",
+      "ordered": true,
+      "expectedRows": [
+        {
+          "category": "bed_bath_table",
+          "products": 3029
+        },
+        {
+          "category": "sports_leisure",
+          "products": 2867
+        },
+        {
+          "category": "furniture_decor",
+          "products": 2657
+        },
+        {
+          "category": "health_beauty",
+          "products": 2444
+        },
+        {
+          "category": "housewares",
+          "products": 2335
+        }
+      ]
+    },
+    {
+      "id": "categories-in-most-orders",
+      "question": "Which three product categories appear in the most delivered orders, and in how many orders each?",
+      "referenceCypher": "MATCH (o:Order {status: 'delivered'})-[:HAS_ITEM]->(:OrderItem)-[:OF_PRODUCT]->(:Product)-[:IN_CATEGORY]->(c:Category) RETURN c.nameEnglish AS category, count(DISTINCT o) AS orders ORDER BY orders DESC LIMIT 3",
+      "ordered": true,
+      "expectedRows": [
+        {
+          "category": "bed_bath_table",
+          "orders": 9272
+        },
+        {
+          "category": "health_beauty",
+          "orders": 8647
+        },
+        {
+          "category": "sports_leisure",
+          "orders": 7530
+        }
+      ]
+    },
+    {
+      "id": "most-sold-product",
+      "question": "Which product was sold the most times in delivered orders, and how many items were sold?",
+      "referenceCypher": "MATCH (:Order {status: 'delivered'})-[:HAS_ITEM]->(i:OrderItem)-[:OF_PRODUCT]->(p:Product) RETURN p.productId AS productId, count(i) AS items ORDER BY items DESC LIMIT 1",
+      "expectedRows": [
+        {
+          "productId": "aca2eb7d00ea1a7b8ebd4e68314663af",
+          "items": 520
+        }
+      ]
+    },
+    {
+      "id": "order-item-count",
+      "question": "How many order items are there in total?",
+      "referenceCypher": "MATCH (i:OrderItem) RETURN count(i) AS items",
+      "expectedRows": [
+        {
+          "items": 112650
+        }
+      ]
+    },
+    {
+      "id": "delivered-freight-total",
+      "question": "What is the total freight value in BRL for items in delivered orders?",
+      "referenceCypher": "MATCH (:Order {status: 'delivered'})-[:HAS_ITEM]->(i:OrderItem) RETURN round(sum(i.freightValue) * 100) / 100 AS freightBrl",
+      "expectedRows": [
+        {
+          "freightBrl": 2198275.64
+        }
+      ]
+    },
+    {
+      "id": "average-item-price",
+      "question": "What is the average item price in BRL across all order items? Give just the average.",
+      "referenceCypher": "MATCH (i:OrderItem) RETURN avg(i.price) AS priceBrl",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "priceBrl": 120.65373901464766
+        }
+      ]
+    },
+    {
+      "id": "highest-item-price",
+      "question": "What is the highest price paid for a single order item, in BRL?",
+      "referenceCypher": "MATCH (i:OrderItem) RETURN max(i.price) AS priceBrl",
+      "expectedRows": [
+        {
+          "priceBrl": 6735.0
+        }
+      ]
+    },
+    {
+      "id": "average-items-per-order",
+      "question": "On average, how many items does an order contain, counting only orders that have items? Give just the average.",
+      "referenceCypher": "MATCH (o:Order)-[:HAS_ITEM]->(i:OrderItem) WITH o, count(i) AS items RETURN avg(items) AS averageItems",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "averageItems": 1.141730687369494
+        }
+      ]
+    },
+    {
+      "id": "most-items-in-one-order",
+      "question": "What is the largest number of items in a single order?",
+      "referenceCypher": "MATCH (o:Order)-[:HAS_ITEM]->(i:OrderItem) WITH o, count(i) AS items RETURN max(items) AS items",
+      "expectedRows": [
+        {
+          "items": 21
+        }
+      ]
+    },
+    {
+      "id": "multi-item-orders",
+      "question": "How many orders contain more than one item?",
+      "referenceCypher": "MATCH (o:Order)-[:HAS_ITEM]->(i:OrderItem) WITH o, count(i) AS items WHERE items > 1 RETURN count(o) AS orders",
+      "expectedRows": [
+        {
+          "orders": 9803
+        }
+      ]
+    },
+    {
+      "id": "delivered-item-gmv-2017",
+      "question": "What was the delivered-order item GMV for orders purchased in 2017, excluding freight?",
+      "referenceCypher": "MATCH (o:Order {status: 'delivered'})-[:HAS_ITEM]->(i:OrderItem) WHERE o.purchaseAt >= datetime('2017-01-01T00:00:00') AND o.purchaseAt < datetime('2018-01-01T00:00:00') RETURN round(sum(i.price) * 100) / 100 AS gmvBrl",
+      "expectedRows": [
+        {
+          "gmvBrl": 5962902.01
+        }
+      ]
+    },
+    {
+      "id": "delivered-item-gmv-by-quarter-2017",
+      "question": "What was the delivered-order item GMV in each quarter of 2017, excluding freight? Give the quarter number (1-4).",
+      "referenceCypher": "MATCH (o:Order {status: 'delivered'})-[:HAS_ITEM]->(i:OrderItem) WHERE o.purchaseAt >= datetime('2017-01-01T00:00:00') AND o.purchaseAt < datetime('2018-01-01T00:00:00') RETURN o.purchaseAt.quarter AS quarter, round(sum(i.price) * 100) / 100 AS gmvBrl ORDER BY quarter",
+      "expectedRows": [
+        {
+          "quarter": 1,
+          "gmvBrl": 705220.61
+        },
+        {
+          "quarter": 2,
+          "gmvBrl": 1251931.3
+        },
+        {
+          "quarter": 3,
+          "gmvBrl": 1643703.89
+        },
+        {
+          "quarter": 4,
+          "gmvBrl": 2362046.21
+        }
+      ]
+    },
+    {
+      "id": "top-customer-states-by-gmv",
+      "question": "Which three customer states generated the most delivered-order item GMV, excluding freight?",
+      "referenceCypher": "MATCH (c:Customer)-[:PLACED]->(:Order {status: 'delivered'})-[:HAS_ITEM]->(i:OrderItem) RETURN c.state AS state, round(sum(i.price) * 100) / 100 AS gmvBrl ORDER BY gmvBrl DESC LIMIT 3",
+      "ordered": true,
+      "expectedRows": [
+        {
+          "state": "SP",
+          "gmvBrl": 5067633.16
+        },
+        {
+          "state": "RJ",
+          "gmvBrl": 1759651.13
+        },
+        {
+          "state": "MG",
+          "gmvBrl": 1552481.83
+        }
+      ]
+    },
+    {
+      "id": "average-delivered-order-value",
+      "question": "What is the average item value per delivered order, excluding freight, in BRL? Give just the average.",
+      "referenceCypher": "MATCH (o:Order {status: 'delivered'})-[:HAS_ITEM]->(i:OrderItem) WITH o, sum(i.price) AS total RETURN avg(total) AS averageBrl",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "averageBrl": 137.04158575012028
+        }
+      ]
+    },
+    {
+      "id": "priciest-category",
+      "question": "Across all order items, which product category with at least 100 items has the highest average item price, and what is that average?",
+      "referenceCypher": "MATCH (i:OrderItem)-[:OF_PRODUCT]->(:Product)-[:IN_CATEGORY]->(c:Category) WITH c, count(i) AS items, avg(i.price) AS price WHERE items >= 100 RETURN c.nameEnglish AS category, price AS averagePriceBrl ORDER BY averagePriceBrl DESC LIMIT 1",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "category": "computers",
+          "averagePriceBrl": 1098.340541871922
+        }
+      ]
+    },
+    {
+      "id": "health-beauty-gmv",
+      "question": "What was the delivered-order item GMV for the health_beauty category, excluding freight?",
+      "referenceCypher": "MATCH (:Order {status: 'delivered'})-[:HAS_ITEM]->(i:OrderItem)-[:OF_PRODUCT]->(:Product)-[:IN_CATEGORY]->(c:Category {nameEnglish: 'health_beauty'}) RETURN round(sum(i.price) * 100) / 100 AS gmvBrl",
+      "expectedRows": [
+        {
+          "gmvBrl": 1233131.72
+        }
+      ]
+    },
+    {
+      "id": "orders-over-1000-brl",
+      "question": "How many delivered orders have an item total, excluding freight, above 1,000 BRL?",
+      "referenceCypher": "MATCH (o:Order {status: 'delivered'})-[:HAS_ITEM]->(i:OrderItem) WITH o, sum(i.price) AS total WHERE total > 1000 RETURN count(o) AS orders",
+      "expectedRows": [
+        {
+          "orders": 905
+        }
+      ]
+    },
+    {
+      "id": "cross-state-items",
+      "question": "How many items in delivered orders were sold by a seller in a different state from the customer?",
+      "referenceCypher": "MATCH (c:Customer)-[:PLACED]->(:Order {status: 'delivered'})-[:HAS_ITEM]->(i:OrderItem)-[:SOLD_BY]->(s:Seller) WHERE c.state <> s.state RETURN count(i) AS items",
+      "expectedRows": [
+        {
+          "items": 70331
+        }
+      ]
+    },
+    {
+      "id": "payment-count",
+      "question": "How many payment records are there?",
+      "referenceCypher": "MATCH (p:Payment) RETURN count(p) AS payments",
+      "expectedRows": [
+        {
+          "payments": 103886
+        }
+      ]
+    },
+    {
+      "id": "payment-value-total",
+      "question": "What is the total payment value in BRL across all payments?",
+      "referenceCypher": "MATCH (p:Payment) RETURN round(sum(p.value) * 100) / 100 AS paymentBrl",
+      "expectedRows": [
+        {
+          "paymentBrl": 16008872.12
+        }
+      ]
+    },
+    {
+      "id": "average-credit-card-installments",
+      "question": "What is the average number of installments for credit card payments? Give just the average.",
+      "referenceCypher": "MATCH (p:Payment {type: 'credit_card'}) RETURN avg(p.installments) AS installments",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "installments": 3.5071554137639462
+        }
+      ]
+    },
+    {
+      "id": "most-installments",
+      "question": "What is the highest number of installments used in a single payment?",
+      "referenceCypher": "MATCH (p:Payment) RETURN max(p.installments) AS installments",
+      "expectedRows": [
+        {
+          "installments": 24
+        }
+      ]
+    },
+    {
+      "id": "orders-with-several-payments",
+      "question": "How many orders have more than one payment record?",
+      "referenceCypher": "MATCH (o:Order)-[:HAS_PAYMENT]->(p:Payment) WITH o, count(p) AS payments WHERE payments > 1 RETURN count(o) AS orders",
+      "expectedRows": [
+        {
+          "orders": 2961
+        }
+      ]
+    },
+    {
+      "id": "most-common-payment-type",
+      "question": "Which payment type is used most often, and how many times?",
+      "referenceCypher": "MATCH (p:Payment) RETURN p.type AS paymentType, count(p) AS payments ORDER BY payments DESC LIMIT 1",
+      "expectedRows": [
+        {
+          "paymentType": "credit_card",
+          "payments": 76795
+        }
+      ]
+    },
+    {
+      "id": "average-payment-by-type",
+      "question": "What is the average payment value in BRL for each payment type?",
+      "referenceCypher": "MATCH (p:Payment) RETURN p.type AS paymentType, avg(p.value) AS averageBrl ORDER BY paymentType",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "paymentType": "boleto",
+          "averageBrl": 145.03443540234616
+        },
+        {
+          "paymentType": "credit_card",
+          "averageBrl": 163.3190206393653
+        },
+        {
+          "paymentType": "debit_card",
+          "averageBrl": 142.5701700457815
+        },
+        {
+          "paymentType": "not_defined",
+          "averageBrl": 0.0
+        },
+        {
+          "paymentType": "voucher",
+          "averageBrl": 65.7033541125542
+        }
+      ]
+    },
+    {
+      "id": "orders-with-voucher",
+      "question": "How many orders included at least one voucher payment?",
+      "referenceCypher": "MATCH (o:Order)-[:HAS_PAYMENT]->(:Payment {type: 'voucher'}) RETURN count(DISTINCT o) AS orders",
+      "expectedRows": [
+        {
+          "orders": 3866
+        }
+      ]
+    },
+    {
+      "id": "payment-value-2018",
+      "question": "What was the total payment value in BRL for orders purchased in 2018?",
+      "referenceCypher": "MATCH (o:Order)-[:HAS_PAYMENT]->(p:Payment) WHERE o.purchaseAt >= datetime('2018-01-01T00:00:00') AND o.purchaseAt < datetime('2019-01-01T00:00:00') RETURN round(sum(p.value) * 100) / 100 AS paymentBrl",
+      "expectedRows": [
+        {
+          "paymentBrl": 8699763.05
+        }
+      ]
+    },
+    {
+      "id": "five-star-reviews",
+      "question": "How many reviews gave a score of 5?",
+      "referenceCypher": "MATCH (r:Review {score: 5}) RETURN count(r) AS reviews",
+      "expectedRows": [
+        {
+          "reviews": 57328
+        }
+      ]
+    },
+    {
+      "id": "one-star-reviews",
+      "question": "How many reviews gave a score of 1?",
+      "referenceCypher": "MATCH (r:Review {score: 1}) RETURN count(r) AS reviews",
+      "expectedRows": [
+        {
+          "reviews": 11424
+        }
+      ]
+    },
+    {
+      "id": "average-review-score-2018",
+      "question": "What is the average review score for orders purchased in 2018? Give just the average.",
+      "referenceCypher": "MATCH (o:Order)-[:HAS_REVIEW]->(r:Review) WHERE o.purchaseAt >= datetime('2018-01-01T00:00:00') AND o.purchaseAt < datetime('2019-01-01T00:00:00') RETURN avg(r.score) AS score",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "score": 4.088999888587606
+        }
+      ]
+    },
+    {
+      "id": "on-time-average-review-score",
+      "question": "What is the average review score for delivered orders that arrived on or before their estimated date? Give just the average.",
+      "referenceCypher": "MATCH (o:Order {status: 'delivered'})-[:HAS_REVIEW]->(r:Review) WHERE o.deliveredAt <= o.estimatedDeliveryAt RETURN avg(r.score) AS score",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "score": 4.2937182046857005
+        }
+      ]
+    },
+    {
+      "id": "reviews-by-year",
+      "question": "How many reviews were created in each year?",
+      "referenceCypher": "MATCH (r:Review) RETURN r.createdAt.year AS year, count(r) AS reviews ORDER BY year",
+      "expectedRows": [
+        {
+          "year": 2016,
+          "reviews": 325
+        },
+        {
+          "year": 2017,
+          "reviews": 42735
+        },
+        {
+          "year": 2018,
+          "reviews": 56164
+        }
+      ]
+    },
+    {
+      "id": "canceled-average-review-score",
+      "question": "What is the average review score for canceled orders? Give just the average.",
+      "referenceCypher": "MATCH (o:Order {status: 'canceled'})-[:HAS_REVIEW]->(r:Review) RETURN avg(r.score) AS score",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "score": 1.811165845648605
+        }
+      ]
+    },
+    {
+      "id": "orders-without-review",
+      "question": "How many orders have no review?",
+      "referenceCypher": "MATCH (o:Order) WHERE NOT (o)-[:HAS_REVIEW]->(:Review) RETURN count(o) AS orders",
+      "expectedRows": [
+        {
+          "orders": 768
+        }
+      ]
+    },
+    {
+      "id": "average-review-answer-days",
+      "question": "On average, how many days after a review was created was it answered? Give just the average.",
+      "referenceCypher": "MATCH (r:Review) WHERE r.createdAt IS NOT NULL AND r.answeredAt IS NOT NULL RETURN avg(duration.inSeconds(r.createdAt, r.answeredAt).seconds / 86400.0) AS days",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "days": 3.1489933993110717
+        }
+      ]
     }
   ]
 }
