@@ -31,6 +31,7 @@ Neo4j graph schema:
 Metric definitions:
 - Delivered-order item GMV is SUM(OrderItem.price) for orders with status='delivered'; it excludes freightValue and Payment.value.
 - Payment totals are a separate measure: SUM(Payment.value).
+- Customer.customerId is per order; count or group people by Customer.uniqueCustomerId.
 - Order dates are Neo4j temporal values. Use parameterized date boundaries for time windows.
 - Product category translations are English in Category.nameEnglish. Products with a missing/untranslated category may have no IN_CATEGORY edge.
 - Delivery timestamps are properties on Order; use Order.deliveredAt and Order.purchaseAt directly. There is no Date label or DELIVERED_AT relationship.
