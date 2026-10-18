@@ -23,8 +23,15 @@ Ollama model and Neo4j Olist graph:
 
 For the question “How many orders were delivered?”, the app generated a
 read-only Cypher query and returned **96,478**. The UI showed 6,975 ms for that
-individual request; latency varies, and this is not a full benchmark or an
-accuracy claim.
+individual request; latency varies, so this is not a latency benchmark.
+
+## Verified benchmark result
+
+At commit `dde2911`, the Olist benchmark matched the expected results for
+**82 of 112 questions (73.2%)**. This is the measured result for this benchmark
+snapshot, not a guarantee of correctness for other datasets or questions. The
+suite's expected answers are tied to the imported Olist graph; generated Cypher
+and assumptions should still be reviewed.
 
 ## Requirements
 
