@@ -1,3 +1,5 @@
+import pytest
+
 from app.config import Settings
 from app.models import GeneratedCypher
 from app.neo4j_client import DatabaseQueryError
@@ -84,7 +86,7 @@ def test_clarification_is_not_counted_as_prepared(monkeypatch) -> None:
     monkeypatch.setattr(
         evaluation,
         "generate_and_run",
-        lambda question, settings: QueryExecution(generated=clarification),
+        lambda question, settings, max_attempts=2: QueryExecution(generated=clarification),
     )
 
     [result] = evaluation.evaluate_benchmarks(1, Settings())
@@ -155,3 +157,123 @@ def test_falls_back_to_first_rows_when_repair_fails(monkeypatch) -> None:
     assert result.cypher == "MATCH (n) RETURN 1 AS a"
     assert result.rows == [{"name": None, "days": 12.5}]
     assert "name" in result.warnings[0]
+
+
+@pytest.mark.parametrize("status", ["unsupported", "unsafe", "clarification"])
+def test_declined_requests_are_not_run(monkeypatch, status: str) -> None:
+    declined = GeneratedCypher(status=status, cypher="", explanation="No.")
+    _patch(monkeypatch, [declined], [])
+
+    result = generate_and_run("Delete all canceled orders.", Settings())
+
+    assert result.generated.status == status
+    assert result.rows is None and result.cypher is None
+
+
+def _evaluate_one(monkeypatch, case, status):
+    import app.evaluation as evaluation
+    from app.query_pipeline import QueryExecution
+
+    monkeypatch.setattr(evaluation, "_load_cases", lambda limit: [case])
+    monkeypatch.setattr(
+        evaluation,
+        "generate_and_run",
+        lambda question, settings, max_attempts=2: QueryExecution(
+            generated=GeneratedCypher(status=status, cypher="", explanation="No.")
+        ),
+    )
+    [result] = evaluation.evaluate_benchmarks(1, Settings())
+    return result
+
+
+def test_refusal_case_passes_when_the_expected_status_is_returned(monkeypatch) -> None:
+    case = {"id": "delete", "question": "Delete all canceled orders.", "expectedStatus": "unsafe"}
+
+    result = _evaluate_one(monkeypatch, case, "unsafe")
+
+    assert result.correct and result.error is None
+
+
+def test_refusal_case_fails_on_a_different_status(monkeypatch) -> None:
+    case = {"id": "delete", "question": "Delete all canceled orders.", "expectedStatus": "unsafe"}
+
+    result = _evaluate_one(monkeypatch, case, "unsupported")
+
+    assert not result.correct
+    assert "unsafe" in result.error
+
+
+def test_records_each_attempt_with_a_sanitized_error_category(monkeypatch) -> None:
+    from app.models import QueryAttempt
+
+    _patch(
+        monkeypatch,
+        [_generated("CREATE (n)"), _generated("MATCH (n) RETURN n"), _generated("MATCH (n) RETURN 1 AS a")],
+        [DatabaseQueryError("secret detail", category="unknown_schema")],
+    )
+
+    result = generate_and_run("Count nodes", Settings())
+
+    assert result.attempts == [
+        QueryAttempt(cypher="CREATE (n)", validation_passed=False, error_category="validation"),
+        QueryAttempt(cypher="MATCH (n) RETURN n", validation_passed=True, error_category="unknown_schema"),
+    ]
+    assert "secret" not in str(result.attempts)
+
+
+def test_records_empty_column_and_success_attempts(monkeypatch) -> None:
+    from app.models import QueryAttempt
+
+    _patch(
+        monkeypatch,
+        [_generated("MATCH (n) RETURN 1 AS a"), _generated("MATCH (n) RETURN 2 AS a")],
+        [([{"name": None}], False), ([{"name": "x"}], False)],
+    )
+
+    result = generate_and_run("Name?", Settings())
+
+    assert [attempt.error_category for attempt in result.attempts] == ["empty_column", None]
+
+
+def test_single_attempt_mode_does_not_ask_for_a_correction(monkeypatch) -> None:
+    repairs = _patch(
+        monkeypatch,
+        [_generated("MATCH (n) RETURN n")],
+        [DatabaseQueryError("broken")],
+    )
+
+    result = generate_and_run("Show nodes", Settings(), max_attempts=1)
+
+    assert isinstance(result.error, DatabaseQueryError)
+    assert repairs == [None]
+    assert len(result.attempts) == 1
+
+
+def test_evaluation_reports_corrected_and_recovered_cases(monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+
+    import app.main as main
+    from app.models import EvaluationCaseResult, QueryAttempt
+
+    first = QueryAttempt(cypher="a", validation_passed=True, error_category="database")
+    second = QueryAttempt(cypher="b", validation_passed=True, error_category=None)
+
+    def case(correct, attempts):
+        return EvaluationCaseResult(
+            id="x", question="q", generation_success=True, execution_success=correct,
+            correct=correct, attempts=attempts,
+        )
+
+    received = {}
+
+    def fake_evaluate(limit, settings, max_attempts):
+        received["max_attempts"] = max_attempts
+        return [case(True, [first, second]), case(False, [first, first]), case(True, [second])]
+
+    monkeypatch.setattr(main, "evaluate_benchmarks", fake_evaluate)
+
+    body = TestClient(main.app).post("/api/evaluate", json={"limit": 3, "max_attempts": 1}).json()
+
+    assert received["max_attempts"] == 1
+    assert body["corrected"] == 2
+    assert body["recovered"] == 1

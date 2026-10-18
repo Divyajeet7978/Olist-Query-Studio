@@ -88,34 +88,52 @@ def _equal_rows(
     return not unmatched
 
 
-def evaluate_benchmarks(limit: int, settings: Settings) -> list[EvaluationCaseResult]:
+def _load_cases(limit: int) -> list[dict[str, Any]]:
     with BENCHMARK_PATH.open(encoding="utf-8") as benchmark_file:
-        cases = json.load(benchmark_file)["cases"][:limit]
+        return json.load(benchmark_file)["cases"][:limit]
 
+
+def evaluate_benchmarks(
+    limit: int, settings: Settings, max_attempts: int = 2
+) -> list[EvaluationCaseResult]:
     results: list[EvaluationCaseResult] = []
-    for case in cases:
+    for case in _load_cases(limit):
         started_at = perf_counter()
+        expected_status = case.get("expectedStatus", "query")
         generated_cypher: str | None = None
         generation_success = False
         execution_success = False
         correct = False
         error: str | None = None
+        attempts = []
         try:
-            execution = generate_and_run(case["question"], settings)
+            execution = generate_and_run(case["question"], settings, max_attempts)
+            attempts = execution.attempts
             generated = execution.generated
-            if generated.status != "query":
+            if expected_status != "query":
+                # Graded on declining the request; nothing is meant to run.
+                generation_success = True
+                correct = generated.status == expected_status
+                if not correct:
+                    generated_cypher = execution.cypher or generated.cypher or None
+                    raise ValueError(
+                        f"Expected status {expected_status}, got {generated.status}: "
+                        f"{generated.explanation}"
+                    )
+            elif generated.status != "query":
                 raise ValueError(generated.explanation)
-            generation_success = True
-            generated_cypher = execution.cypher or generated.cypher
-            if execution.error is not None:
-                raise execution.error
-            execution_success = True
-            correct = _equal_rows(
-                execution.rows or [],
-                case["expectedRows"],
-                case.get("numericTolerance", 1e-9),
-                case.get("ordered", False),
-            )
+            else:
+                generation_success = True
+                generated_cypher = execution.cypher or generated.cypher
+                if execution.error is not None:
+                    raise execution.error
+                execution_success = True
+                correct = _equal_rows(
+                    execution.rows or [],
+                    case["expectedRows"],
+                    case.get("numericTolerance", 1e-9),
+                    case.get("ordered", False),
+                )
         except (ValueError, RuntimeError) as exc:
             error = str(exc)
 
@@ -129,6 +147,7 @@ def evaluate_benchmarks(limit: int, settings: Settings) -> list[EvaluationCaseRe
                 duration_ms=round((perf_counter() - started_at) * 1000),
                 generated_cypher=generated_cypher,
                 error=error,
+                attempts=attempts,
             )
         )
     return results

@@ -17,7 +17,9 @@ _UNKNOWN_SCHEMA_STATUSES = {"01N50", "01N51", "01N52"}
 
 
 class DatabaseQueryError(RuntimeError):
-    pass
+    def __init__(self, message: str, category: str = "database") -> None:
+        super().__init__(message)
+        self.category = category
 
 
 def _serialize(value: Any) -> Any:
@@ -42,7 +44,8 @@ def _raise_for_unknown_schema(explain_result: Result) -> None:
     ]
     if unknown:
         raise DatabaseQueryError(
-            "The query references schema that does not exist: " + " ".join(unknown)
+            "The query references schema that does not exist: " + " ".join(unknown),
+            category="unknown_schema",
         )
 
 
@@ -78,7 +81,8 @@ def run_read_query(
 ) -> tuple[list[dict[str, Any]], bool]:
     if not settings.neo4j_password:
         raise DatabaseQueryError(
-            "NEO4J_PASSWORD is not configured. Run scripts/setup_readonly_user.py first."
+            "NEO4J_PASSWORD is not configured. Run scripts/setup_readonly_user.py first.",
+            category="configuration",
         )
 
     driver = _get_driver(
@@ -97,7 +101,8 @@ def run_read_query(
         if mismatches:
             raise DatabaseQueryError(
                 "The query reads properties from the wrong node label: "
-                + " ".join(mismatches)
+                + " ".join(mismatches),
+                category="wrong_label_property",
             )
         with driver.session(
             database=settings.neo4j_database,

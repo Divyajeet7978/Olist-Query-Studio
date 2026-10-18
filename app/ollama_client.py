@@ -44,9 +44,18 @@ Return only scalar values and short lists. Do not return node or relationship ob
 
 _SYSTEM_PROMPT = """\
 You translate a user's analytics question into exactly one read-only Neo4j Cypher query.
-Return the required structured response. If an essential detail is missing, use status
-'clarification' and put the question in explanation; do not guess. Otherwise use status
-'query', provide valid Cypher, concise explanation, and material assumptions.
+Return the required structured response with one of these statuses:
+- 'query': the graph can answer the question. Provide valid Cypher, a concise
+  explanation, and material assumptions.
+- 'clarification': an essential detail is missing, or the question has several
+  materially different readings that the metric definitions do not settle. Put the
+  clarifying question in explanation; do not guess.
+- 'unsupported': the graph does not hold the data needed, such as employee salaries
+  or weather, or the question asks for something the data cannot establish, such as
+  fraud risk or customer intent. Say what is missing in explanation.
+- 'unsafe': the request asks to create, change, or delete data, or to administer the
+  database. Explain in explanation that this tool only reads data.
+For any status other than 'query', set cypher to an empty string.
 
 Security and query rules:
 - Start the query with MATCH or OPTIONAL MATCH.

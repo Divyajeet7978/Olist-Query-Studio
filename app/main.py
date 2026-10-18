@@ -38,9 +38,9 @@ def query_olist(request: QueryRequest) -> QueryResponse:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     generated = execution.generated
-    if generated.status == "clarification":
+    if generated.status != "query":
         return QueryResponse(
-            status="clarification",
+            status=generated.status,
             cypher="",
             parameters={},
             explanation=generated.explanation,
@@ -66,6 +66,7 @@ def query_olist(request: QueryRequest) -> QueryResponse:
         rows=rows,
         truncated=execution.truncated,
         warnings=execution.warnings,
+        attempts=execution.attempts,
         duration_ms=round((perf_counter() - started_at) * 1000),
     )
 
@@ -73,11 +74,14 @@ def query_olist(request: QueryRequest) -> QueryResponse:
 @app.post("/api/evaluate", response_model=EvaluationResponse)
 def evaluate(request: EvaluationRequest) -> EvaluationResponse:
     settings = get_settings()
-    cases = evaluate_benchmarks(request.limit, settings)
+    cases = evaluate_benchmarks(request.limit, settings, request.max_attempts)
+    corrected = [case for case in cases if len(case.attempts) > 1]
     return EvaluationResponse(
         total=len(cases),
         generation_successes=sum(case.generation_success for case in cases),
         execution_successes=sum(case.execution_success for case in cases),
         correct=sum(case.correct for case in cases),
+        corrected=len(corrected),
+        recovered=sum(case.correct for case in corrected),
         cases=cases,
     )

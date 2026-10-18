@@ -9,7 +9,11 @@ from app.evaluation import BENCHMARK_PATH, _equal_rows
 from app.neo4j_client import DatabaseQueryError, run_read_query
 
 SETTINGS = get_settings()
-CASES = json.loads(BENCHMARK_PATH.read_text(encoding="utf-8"))["cases"]
+CASES = [
+    case
+    for case in json.loads(BENCHMARK_PATH.read_text(encoding="utf-8"))["cases"]
+    if "referenceCypher" in case
+]
 
 
 def _neo4j_available() -> bool:

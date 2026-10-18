@@ -24,6 +24,14 @@ def _error_detail(response: httpx.Response) -> str:
     except (ValueError, AttributeError):
         return response.text
 
+
+def _show_attempt(attempt: dict) -> None:
+    st.code(attempt["cypher"], language="cypher")
+    st.caption(
+        f"Passed validation: {attempt['validation_passed']} · "
+        f"Error category: {attempt['error_category'] or 'none'}"
+    )
+
 st.set_page_config(page_title="Olist Query Studio", layout="wide")
 st.title("Olist Query Studio")
 st.caption(
@@ -57,6 +65,10 @@ if st.button("Run query", type="primary", disabled=not question.strip()):
         else:
             if result["status"] == "clarification":
                 st.info(result["explanation"])
+            elif result["status"] == "unsupported":
+                st.warning(f"This data isn't available: {result['explanation']}")
+            elif result["status"] == "unsafe":
+                st.error(f"Not run: {result['explanation']}")
             else:
                 st.caption(f"Completed in {result['duration_ms']} ms")
                 if result["answer"]:
@@ -64,6 +76,9 @@ if st.button("Run query", type="primary", disabled=not question.strip()):
                     st.caption("Summary of the result rows below; check it against the table.")
                 st.subheader("Cypher query")
                 st.code(result["cypher"], language="cypher")
+                if len(result["attempts"]) > 1:
+                    with st.expander("Earlier attempt"):
+                        _show_attempt(result["attempts"][0])
                 if result["parameters"]:
                     st.caption("Query parameters")
                     st.json(result["parameters"])
@@ -94,12 +109,17 @@ case_count = len(json.loads(BENCHMARK_PATH.read_text(encoding="utf-8"))["cases"]
 case_limit = st.slider(
     "Questions to evaluate", min_value=1, max_value=case_count, value=3
 )
+allow_correction = st.checkbox(
+    "Allow one correction attempt",
+    value=True,
+    help="Turn off to measure a no-retry baseline.",
+)
 if st.button("Run evaluation"):
     with st.spinner(f"Evaluating {case_limit} questions..."):
         try:
             response = httpx.post(
                 f"{settings.api_base_url.rstrip('/')}/api/evaluate",
-                json={"limit": case_limit},
+                json={"limit": case_limit, "max_attempts": 2 if allow_correction else 1},
                 timeout=QUERY_REQUEST_TIMEOUT * case_limit,
             )
             response.raise_for_status()
@@ -122,6 +142,11 @@ if st.button("Run evaluation"):
                 f"{evaluation['execution_successes']}/{evaluation['total']}",
             )
             third.metric("Matched", f"{evaluation['correct']}/{evaluation['total']}")
+            if allow_correction:
+                st.caption(
+                    f"{evaluation['corrected']} questions needed a correction attempt; "
+                    f"{evaluation['recovered']} of them then matched."
+                )
             for case in evaluation["cases"]:
                 outcome = "Matched" if case["correct"] else "Needs review"
                 with st.expander(f"{outcome} · {case['id']}: {case['question']}"):
@@ -133,5 +158,8 @@ if st.button("Run evaluation"):
                     )
                     if case["generated_cypher"]:
                         st.code(case["generated_cypher"], language="cypher")
+                    if len(case["attempts"]) > 1:
+                        st.caption("Earlier attempt")
+                        _show_attempt(case["attempts"][0])
                     if case["error"]:
                         st.error(case["error"])
