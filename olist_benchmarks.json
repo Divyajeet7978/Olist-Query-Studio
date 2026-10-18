@@ -1,0 +1,445 @@
+{
+  "dataset": "Olist Brazilian E-Commerce Public Dataset",
+  "database": "neo4j",
+  "metricDefinitions": {
+    "deliveredItemGmvBrl": "Sum of OrderItem.price for items in delivered orders; excludes freight and payment values.",
+    "paymentTotalBrl": "Sum of Payment.value grouped by payment type across all orders; this is not item GMV.",
+    "deliveryDays": "Elapsed seconds from Order.purchaseAt to Order.deliveredAt divided by 86400, for delivered orders with both timestamps.",
+    "lateDelivery": "A delivered order whose Order.deliveredAt is after Order.estimatedDeliveryAt.",
+    "uniqueCustomer": "Customer.uniqueCustomerId; Customer.customerId is per order."
+  },
+  "cases": [
+    {
+      "id": "delivered-order-count",
+      "question": "How many orders were delivered?",
+      "referenceCypher": "MATCH (o:Order {status: 'delivered'}) RETURN count(o) AS deliveredOrders",
+      "expectedRows": [
+        {
+          "deliveredOrders": 96478
+        }
+      ]
+    },
+    {
+      "id": "order-count-by-status",
+      "question": "How many orders are there in each order status?",
+      "referenceCypher": "MATCH (o:Order) RETURN o.status AS status, count(o) AS orders ORDER BY status",
+      "expectedRows": [
+        {
+          "status": "approved",
+          "orders": 2
+        },
+        {
+          "status": "canceled",
+          "orders": 625
+        },
+        {
+          "status": "created",
+          "orders": 5
+        },
+        {
+          "status": "delivered",
+          "orders": 96478
+        },
+        {
+          "status": "invoiced",
+          "orders": 314
+        },
+        {
+          "status": "processing",
+          "orders": 301
+        },
+        {
+          "status": "shipped",
+          "orders": 1107
+        },
+        {
+          "status": "unavailable",
+          "orders": 609
+        }
+      ]
+    },
+    {
+      "id": "delivered-item-gmv",
+      "question": "What is total delivered-order item GMV in BRL, excluding freight?",
+      "referenceCypher": "MATCH (:Order {status: 'delivered'})-[:HAS_ITEM]->(i:OrderItem) RETURN round(sum(i.price) * 100) / 100 AS deliveredItemGmvBrl",
+      "expectedRows": [
+        {
+          "deliveredItemGmvBrl": 13221498.11
+        }
+      ]
+    },
+    {
+      "id": "monthly-delivered-item-gmv",
+      "question": "Show delivered-order item GMV by month from March through August 2018, excluding freight.",
+      "referenceCypher": "MATCH (o:Order {status: 'delivered'})-[:HAS_ITEM]->(i:OrderItem) WHERE o.purchaseAt >= datetime('2018-03-01T00:00:00') AND o.purchaseAt < datetime('2018-09-01T00:00:00') RETURN substring(toString(o.purchaseAt), 0, 7) AS month, round(sum(i.price) * 100) / 100 AS itemGmvBrl ORDER BY month",
+      "expectedRows": [
+        {
+          "month": "2018-03",
+          "itemGmvBrl": 953356.25
+        },
+        {
+          "month": "2018-04",
+          "itemGmvBrl": 973534.09
+        },
+        {
+          "month": "2018-05",
+          "itemGmvBrl": 977544.69
+        },
+        {
+          "month": "2018-06",
+          "itemGmvBrl": 856077.86
+        },
+        {
+          "month": "2018-07",
+          "itemGmvBrl": 867953.46
+        },
+        {
+          "month": "2018-08",
+          "itemGmvBrl": 838576.64
+        }
+      ]
+    },
+    {
+      "id": "top-categories-by-delivered-item-gmv",
+      "ordered": true,
+      "question": "Which five translated product categories generated the most delivered-order item GMV, excluding freight?",
+      "referenceCypher": "MATCH (:Order {status: 'delivered'})-[:HAS_ITEM]->(i:OrderItem)-[:OF_PRODUCT]->(:Product)-[:IN_CATEGORY]->(c:Category) RETURN c.nameEnglish AS category, round(sum(i.price) * 100) / 100 AS deliveredItemGmvBrl ORDER BY deliveredItemGmvBrl DESC, category LIMIT 5",
+      "expectedRows": [
+        {
+          "category": "health_beauty",
+          "deliveredItemGmvBrl": 1233131.72
+        },
+        {
+          "category": "watches_gifts",
+          "deliveredItemGmvBrl": 1166176.98
+        },
+        {
+          "category": "bed_bath_table",
+          "deliveredItemGmvBrl": 1023434.76
+        },
+        {
+          "category": "sports_leisure",
+          "deliveredItemGmvBrl": 954852.55
+        },
+        {
+          "category": "computers_accessories",
+          "deliveredItemGmvBrl": 888724.61
+        }
+      ]
+    },
+    {
+      "id": "average-delivery-days",
+      "question": "On average, how many days passed between purchase and customer delivery for delivered orders?",
+      "referenceCypher": "MATCH (o:Order {status: 'delivered'}) WHERE o.purchaseAt IS NOT NULL AND o.deliveredAt IS NOT NULL RETURN count(o) AS deliveredOrdersWithDates, avg(duration.inSeconds(o.purchaseAt, o.deliveredAt).seconds / 86400.0) AS averageDeliveryDays",
+      "numericTolerance": 1e-07,
+      "expectedRows": [
+        {
+          "deliveredOrdersWithDates": 96470,
+          "averageDeliveryDays": 12.558217098051976
+        }
+      ]
+    },
+    {
+      "id": "average-review-score",
+      "question": "What is the average review score, and how many reviews were included?",
+      "referenceCypher": "MATCH (r:Review) RETURN count(r) AS reviewCount, avg(r.score) AS averageReviewScore",
+      "numericTolerance": 1e-07,
+      "expectedRows": [
+        {
+          "reviewCount": 99224,
+          "averageReviewScore": 4.08642062404257
+        }
+      ]
+    },
+    {
+      "id": "review-score-distribution",
+      "question": "How many reviews were given each score from one to five?",
+      "referenceCypher": "MATCH (r:Review) RETURN r.score AS score, count(r) AS reviews ORDER BY score",
+      "expectedRows": [
+        {
+          "score": 1,
+          "reviews": 11424
+        },
+        {
+          "score": 2,
+          "reviews": 3151
+        },
+        {
+          "score": 3,
+          "reviews": 8179
+        },
+        {
+          "score": 4,
+          "reviews": 19142
+        },
+        {
+          "score": 5,
+          "reviews": 57328
+        }
+      ]
+    },
+    {
+      "id": "payment-total-by-type",
+      "question": "How many payments and how much payment value were recorded for each payment type?",
+      "referenceCypher": "MATCH (:Order)-[:HAS_PAYMENT]->(p:Payment) RETURN p.type AS paymentType, count(p) AS paymentCount, round(sum(p.value) * 100) / 100 AS paymentTotalBrl ORDER BY paymentType",
+      "expectedRows": [
+        {
+          "paymentType": "boleto",
+          "paymentCount": 19784,
+          "paymentTotalBrl": 2869361.27
+        },
+        {
+          "paymentType": "credit_card",
+          "paymentCount": 76795,
+          "paymentTotalBrl": 12542084.19
+        },
+        {
+          "paymentType": "debit_card",
+          "paymentCount": 1529,
+          "paymentTotalBrl": 217989.79
+        },
+        {
+          "paymentType": "not_defined",
+          "paymentCount": 3,
+          "paymentTotalBrl": 0.0
+        },
+        {
+          "paymentType": "voucher",
+          "paymentCount": 5775,
+          "paymentTotalBrl": 379436.87
+        }
+      ]
+    },
+    {
+      "id": "top-sellers-by-delivered-item-gmv",
+      "ordered": true,
+      "question": "Which five sellers generated the most delivered-order item GMV, excluding freight?",
+      "referenceCypher": "MATCH (:Order {status: 'delivered'})-[:HAS_ITEM]->(i:OrderItem)-[:SOLD_BY]->(s:Seller) RETURN s.sellerId AS sellerId, round(sum(i.price) * 100) / 100 AS deliveredItemGmvBrl ORDER BY deliveredItemGmvBrl DESC, sellerId LIMIT 5",
+      "expectedRows": [
+        {
+          "sellerId": "4869f7a5dfa277a7dca6462dcf3b52b2",
+          "deliveredItemGmvBrl": 226987.93
+        },
+        {
+          "sellerId": "53243585a1d6dc2643021fd1853d8905",
+          "deliveredItemGmvBrl": 217940.44
+        },
+        {
+          "sellerId": "4a3ca9315b744ce9f8e9374361493884",
+          "deliveredItemGmvBrl": 196882.12
+        },
+        {
+          "sellerId": "fa1c13f2614d7b5c4749cbc52fecda94",
+          "deliveredItemGmvBrl": 190917.14
+        },
+        {
+          "sellerId": "7c67e1448b00f6e969d365cea6b010ab",
+          "deliveredItemGmvBrl": 186570.05
+        }
+      ]
+    },
+    {
+      "id": "late-delivered-order-count",
+      "question": "How many delivered orders arrived after their estimated delivery date?",
+      "referenceCypher": "MATCH (o:Order {status: 'delivered'}) WHERE o.deliveredAt > o.estimatedDeliveryAt RETURN count(o) AS lateDeliveredOrders",
+      "expectedRows": [
+        {
+          "lateDeliveredOrders": 7826
+        }
+      ]
+    },
+    {
+      "id": "canceled-orders-2017",
+      "question": "How many orders purchased during calendar year 2017 were canceled?",
+      "referenceCypher": "MATCH (o:Order {status: 'canceled'}) WHERE o.purchaseAt >= datetime('2017-01-01T00:00:00') AND o.purchaseAt < datetime('2018-01-01T00:00:00') RETURN count(o) AS canceledOrders",
+      "expectedRows": [
+        {
+          "canceledOrders": 265
+        }
+      ]
+    },
+    {
+      "id": "repeat-customer-count",
+      "question": "How many unique customers placed more than one order?",
+      "referenceCypher": "MATCH (c:Customer)-[:PLACED]->(o:Order) WITH c.uniqueCustomerId AS customer, count(o) AS orders WHERE orders > 1 RETURN count(customer) AS repeatCustomers",
+      "expectedRows": [
+        {
+          "repeatCustomers": 2997
+        }
+      ]
+    },
+    {
+      "id": "top-customer-states",
+      "question": "Which five customer states have the most unique customers?",
+      "referenceCypher": "MATCH (c:Customer) RETURN c.state AS state, count(DISTINCT c.uniqueCustomerId) AS customers ORDER BY customers DESC, state LIMIT 5",
+      "ordered": true,
+      "expectedRows": [
+        {
+          "state": "SP",
+          "customers": 40302
+        },
+        {
+          "state": "RJ",
+          "customers": 12384
+        },
+        {
+          "state": "MG",
+          "customers": 11259
+        },
+        {
+          "state": "RS",
+          "customers": 5277
+        },
+        {
+          "state": "PR",
+          "customers": 4882
+        }
+      ]
+    },
+    {
+      "id": "top-seller-states-by-delivered-item-gmv",
+      "question": "Which three seller states generated the most delivered-order item GMV, excluding freight?",
+      "referenceCypher": "MATCH (:Order {status: 'delivered'})-[:HAS_ITEM]->(i:OrderItem)-[:SOLD_BY]->(s:Seller) RETURN s.state AS sellerState, round(sum(i.price) * 100) / 100 AS deliveredItemGmvBrl ORDER BY deliveredItemGmvBrl DESC, sellerState LIMIT 3",
+      "ordered": true,
+      "expectedRows": [
+        {
+          "sellerState": "SP",
+          "deliveredItemGmvBrl": 8509511.46
+        },
+        {
+          "sellerState": "PR",
+          "deliveredItemGmvBrl": 1232096.99
+        },
+        {
+          "sellerState": "MG",
+          "deliveredItemGmvBrl": 977866.31
+        }
+      ]
+    },
+    {
+      "id": "average-freight-per-delivered-item",
+      "question": "What is the average freight value per item in delivered orders, in BRL?",
+      "referenceCypher": "MATCH (:Order {status: 'delivered'})-[:HAS_ITEM]->(i:OrderItem) RETURN avg(i.freightValue) AS averageFreightBrl",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "averageFreightBrl": 19.94859787471517
+        }
+      ]
+    },
+    {
+      "id": "late-delivery-average-review-score",
+      "question": "What is the average review score for delivered orders that arrived after their estimated delivery date?",
+      "referenceCypher": "MATCH (o:Order {status: 'delivered'})-[:HAS_REVIEW]->(r:Review) WHERE o.deliveredAt > o.estimatedDeliveryAt RETURN avg(r.score) AS averageReviewScore",
+      "numericTolerance": 0.005,
+      "expectedRows": [
+        {
+          "averageReviewScore": 2.566493506493521
+        }
+      ]
+    },
+    {
+      "id": "credit-card-installment-distribution",
+      "question": "How many credit card payments used each number of installments?",
+      "referenceCypher": "MATCH (p:Payment {type: 'credit_card'}) RETURN p.installments AS installments, count(p) AS payments ORDER BY installments",
+      "expectedRows": [
+        {
+          "installments": 0,
+          "payments": 2
+        },
+        {
+          "installments": 1,
+          "payments": 25455
+        },
+        {
+          "installments": 2,
+          "payments": 12413
+        },
+        {
+          "installments": 3,
+          "payments": 10461
+        },
+        {
+          "installments": 4,
+          "payments": 7098
+        },
+        {
+          "installments": 5,
+          "payments": 5239
+        },
+        {
+          "installments": 6,
+          "payments": 3920
+        },
+        {
+          "installments": 7,
+          "payments": 1626
+        },
+        {
+          "installments": 8,
+          "payments": 4268
+        },
+        {
+          "installments": 9,
+          "payments": 644
+        },
+        {
+          "installments": 10,
+          "payments": 5328
+        },
+        {
+          "installments": 11,
+          "payments": 23
+        },
+        {
+          "installments": 12,
+          "payments": 133
+        },
+        {
+          "installments": 13,
+          "payments": 16
+        },
+        {
+          "installments": 14,
+          "payments": 15
+        },
+        {
+          "installments": 15,
+          "payments": 74
+        },
+        {
+          "installments": 16,
+          "payments": 5
+        },
+        {
+          "installments": 17,
+          "payments": 8
+        },
+        {
+          "installments": 18,
+          "payments": 27
+        },
+        {
+          "installments": 20,
+          "payments": 17
+        },
+        {
+          "installments": 21,
+          "payments": 3
+        },
+        {
+          "installments": 22,
+          "payments": 1
+        },
+        {
+          "installments": 23,
+          "payments": 1
+        },
+        {
+          "installments": 24,
+          "payments": 18
+        }
+      ]
+    }
+  ]
+}

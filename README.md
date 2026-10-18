@@ -1,0 +1,85 @@
+# Olist Query Studio
+
+A local natural-language-to-Cypher workbench for the Olist Brazilian e-commerce dataset. Ask an analytics question, inspect the Cypher and parameters, and compare the result with a small set of verified answers.
+
+## How it works
+
+- Streamlit presents the query form, results, and evaluation.
+- FastAPI provides `/api/query`, `/api/evaluate`, and `/health`.
+- Ollama produces structured Cypher using the graph schema and metric definitions.
+- Neo4j stores the Olist graph and enforces read-only access for the application account.
+
+The benchmark cases and expected results are in [`olist_benchmarks.json`](./olist_benchmarks.json). Item GMV means the sum of item prices for delivered orders; freight and payment totals are separate measures.
+
+## Requirements
+
+- Python 3.10 or later
+- Neo4j Desktop with the Olist database running locally
+- Ollama with `qwen2.5-coder:7b` available
+
+Ollama runs locally; this project does not require an external model API key.
+
+## Setup
+
+From the project directory, create the virtual environment and install dependencies:
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+If the model is not installed yet:
+
+```powershell
+ollama pull qwen2.5-coder:7b
+```
+
+Create the app's read-only Neo4j account:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\setup_readonly_user.py
+```
+
+Enter the Neo4j administrator password and the new `olist_reader` password at the hidden prompts. The script grants the app role database access and graph `MATCH` privileges, then writes the connection settings to `.env`. The administrator password is not saved. Keep `.env` private; it is ignored by Git.
+
+## Run
+
+Start the API in one terminal:
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+```
+
+Start Streamlit in another:
+
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run ui\streamlit_app.py
+```
+
+Open the Streamlit URL printed in the terminal, usually `http://localhost:8501`. FastAPI's API documentation is available at `http://localhost:8000/docs`.
+
+## Query safeguards
+
+- Only queries beginning with `MATCH` or `OPTIONAL MATCH` are accepted.
+- The validator rejects writes, procedure calls, CSV loading, comments, escaped identifiers, and multiple statements.
+- Neo4j access uses a dedicated account with only `ACCESS` and `MATCH` privileges.
+- Queries run in read mode with a transaction timeout; the response contains at most 200 rows.
+- Each query is first checked with `EXPLAIN`; one that names a label, relationship type, or property key missing from the database is rejected instead of silently returning no data.
+- If a query fails validation or execution, the app makes one correction attempt, then validates and runs the revised query through the same safeguards.
+
+The validator is a secondary check. Neo4j's privileges are the write barrier.
+
+## Evaluation
+
+The evaluation endpoint reports query preparation, execution, and result matching separately. Numeric values use a small tolerance. Column names and column order do not affect matching; row order is ignored for set-like results and checked for ranked results.
+
+Run the tests with `.\.venv\Scripts\python.exe -m pytest`. When the local Neo4j database is reachable, the integration tests also run every benchmark's `referenceCypher` and confirm it still returns the expected rows, which catches drift after a re-import; otherwise they are skipped.
+
+The benchmark is intentionally small and tied to this imported dataset. Passing it does not establish that every generated query is correct; review the Cypher and assumptions for questions outside the benchmark.
+
+## Dataset
+
+The Olist public dataset is not included. Obtain it separately and review its license before redistributing the data. Benchmark values are derived from the dataset.
+
+The current graph omits geolocation, and category relationships are absent for products with missing or untranslated category values.

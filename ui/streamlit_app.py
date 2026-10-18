@@ -1,0 +1,123 @@
+from __future__ import annotations
+
+import httpx
+import pandas as pd
+import streamlit as st
+
+from app.config import get_settings
+from app.ollama_client import OLLAMA_TIMEOUT_SECONDS
+
+settings = get_settings()
+# One generation plus one correction attempt, each followed by a query run.
+QUERY_REQUEST_TIMEOUT = 2 * (OLLAMA_TIMEOUT_SECONDS + settings.query_timeout_seconds) + 30
+
+
+def _error_detail(response: httpx.Response) -> str:
+    try:
+        return str(response.json().get("detail", response.text))
+    except (ValueError, AttributeError):
+        return response.text
+
+st.set_page_config(page_title="Olist Query Studio", layout="wide")
+st.title("Olist Query Studio")
+st.caption(
+    "Ask questions about Olist orders, products, and sellers. Review the query and "
+    "results before using them."
+)
+
+question = st.text_area(
+    "Ask a question",
+    placeholder="Which product categories had the highest delivered item sales in 2018?",
+    max_chars=500,
+)
+
+if st.button("Run query", type="primary", disabled=not question.strip()):
+    with st.spinner("Building and running your query..."):
+        try:
+            response = httpx.post(
+                f"{settings.api_base_url.rstrip('/')}/api/query",
+                json={"question": question},
+                timeout=QUERY_REQUEST_TIMEOUT,
+            )
+            response.raise_for_status()
+            result = response.json()
+        except httpx.TimeoutException:
+            st.error("The request timed out. Please try again.")
+        except httpx.HTTPStatusError as exc:
+            detail = _error_detail(exc.response)
+            st.error(f"Request failed ({exc.response.status_code}): {detail}")
+        except httpx.HTTPError as exc:
+            st.error(f"Could not reach the API at {settings.api_base_url}: {exc}")
+        else:
+            if result["status"] == "clarification":
+                st.info(result["explanation"])
+            else:
+                st.caption(f"Completed in {result['duration_ms']} ms")
+                st.subheader("Cypher query")
+                st.code(result["cypher"], language="cypher")
+                if result["parameters"]:
+                    st.caption("Query parameters")
+                    st.json(result["parameters"])
+                st.write(result["explanation"])
+                if result["assumptions"]:
+                    with st.expander("Assumptions"):
+                        for assumption in result["assumptions"]:
+                            st.markdown(f"- {assumption}")
+                if result["truncated"]:
+                    st.warning(
+                        f"Showing the first {settings.max_result_rows} rows. "
+                        "Refine the question to narrow the result."
+                    )
+                st.subheader(f"Results ({len(result['rows'])} rows)")
+                if result["rows"]:
+                    st.dataframe(pd.DataFrame(result["rows"]), use_container_width=True)
+                else:
+                    st.info("The query returned no rows.")
+
+st.divider()
+st.subheader("Evaluation")
+st.write(
+    "Compare query results with verified answers for a fixed set of Olist questions."
+)
+case_limit = st.slider("Questions to evaluate", min_value=1, max_value=20, value=3)
+if st.button("Run evaluation"):
+    with st.spinner(f"Evaluating {case_limit} questions..."):
+        try:
+            response = httpx.post(
+                f"{settings.api_base_url.rstrip('/')}/api/evaluate",
+                json={"limit": case_limit},
+                timeout=QUERY_REQUEST_TIMEOUT * case_limit,
+            )
+            response.raise_for_status()
+            evaluation = response.json()
+        except httpx.TimeoutException:
+            st.error("The benchmark timed out. Try fewer questions or run it again later.")
+        except httpx.HTTPStatusError as exc:
+            detail = _error_detail(exc.response)
+            st.error(f"Benchmark failed ({exc.response.status_code}): {detail}")
+        except httpx.HTTPError as exc:
+            st.error(f"Could not reach the API at {settings.api_base_url}: {exc}")
+        else:
+            first, second, third = st.columns(3)
+            first.metric(
+                "Prepared",
+                f"{evaluation['generation_successes']}/{evaluation['total']}",
+            )
+            second.metric(
+                "Executed",
+                f"{evaluation['execution_successes']}/{evaluation['total']}",
+            )
+            third.metric("Matched", f"{evaluation['correct']}/{evaluation['total']}")
+            for case in evaluation["cases"]:
+                outcome = "Matched" if case["correct"] else "Needs review"
+                with st.expander(f"{outcome} · {case['id']}: {case['question']}"):
+                    st.write(
+                        f"Prepared: {case['generation_success']} · "
+                        f"Executed: {case['execution_success']} · "
+                        f"Matched: {case['correct']} · "
+                        f"Time: {case['duration_ms']} ms"
+                    )
+                    if case["generated_cypher"]:
+                        st.code(case["generated_cypher"], language="cypher")
+                    if case["error"]:
+                        st.error(case["error"])
