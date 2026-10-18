@@ -65,6 +65,7 @@ Security and query rules:
 - For a ranking, return the grouping field and rounded aggregate, then ORDER BY the aggregate DESC and LIMIT the requested count.
 - For a distribution, return the grouping field and aggregate count; use ORDER BY the grouping field for a stable result.
 - For an average plus sample size, return both count(...) and avg(...) in the same query.
+- For a "how many" question, return the count as a single aggregate, not the matching rows.
 
 Graph traversal reminders:
 - Delivered item GMV: (:Order {status: 'delivered'})-[:HAS_ITEM]->(:OrderItem).
