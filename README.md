@@ -12,6 +12,20 @@ A local natural-language-to-Cypher workbench for the Olist Brazilian e-commerce 
 
 The benchmark cases and expected results are in [`olist_benchmarks.json`](./olist_benchmarks.json). Item GMV means the sum of item prices for delivered orders; freight and payment totals are separate measures.
 
+## Live application screenshots
+
+These screenshots were captured from a real Streamlit request to the local
+Ollama model and Neo4j Olist graph:
+
+![Olist Query Studio returning a live natural-language query result](docs/screenshots/olist-live-query.png)
+
+![Generated Cypher and the returned Neo4j result row](docs/screenshots/olist-live-query-results.png)
+
+For the question “How many orders were delivered?”, the app generated a
+read-only Cypher query and returned **96,478**. The UI showed 6,975 ms for that
+individual request; latency varies, and this is not a full benchmark or an
+accuracy claim.
+
 ## Requirements
 
 - Python 3.10 or later
