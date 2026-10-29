@@ -35,9 +35,13 @@ Metric definitions:
 - Delivered-order item GMV is SUM(OrderItem.price) for orders with status='delivered'; it excludes freightValue and Payment.value.
 - Payment totals are a separate measure: SUM(Payment.value).
 - Customer.customerId is per order; count or group people by Customer.uniqueCustomerId.
-- Order dates are Neo4j temporal values. Use parameterized date boundaries for time windows.
+- Order dates are Neo4j temporal values. A missing date is null; test it with IS NULL or IS NOT NULL.
 - Product category translations are English in Category.nameEnglish. Products with a missing/untranslated category may have no IN_CATEGORY edge.
 - Delivery timestamps are properties on Order; use Order.deliveredAt and Order.purchaseAt directly. There is no Date label or DELIVERED_AT relationship.
+- Review timestamps are properties on Review: createdAt and answeredAt.
+- Order.status values: 'delivered', 'shipped', 'canceled', 'unavailable', 'invoiced', 'processing', 'created', 'approved'.
+- Payment.type values: 'credit_card', 'boleto', 'voucher', 'debit_card', 'not_defined'.
+- Products have no name property; identify a product by Product.productId.
 
 Return only scalar values and short lists. Do not return node or relationship objects.
 """
@@ -65,24 +69,30 @@ Security and query rules:
 - Alias every expression in WITH and RETURN with AS, including a returned property or an aggregate.
 - A query must end in RETURN; WITH is only for passing or transforming values to a later clause. Do not add SKIP unless the user requests pagination.
 - Follow the relationship directions in the supplied schema exactly; do not invent variables, labels, properties, or relationships.
-- Use $parameters for dates, IDs, and other user-provided values; include every referenced parameter in the parameters object. For date windows, pass ISO datetime strings and convert them with datetime($parameter).
+- Name every node you later reference, e.g. (o:Order) rather than (:Order) when you count or filter o. After WITH, only the variables listed in that WITH remain in scope.
+- Use $parameters for IDs and other user-provided text; include every referenced parameter in the parameters object.
+- For a calendar period named in the question, write datetime literals, e.g. o.purchaseAt >= datetime('2017-01-01T00:00:00') AND o.purchaseAt < datetime('2018-01-01T00:00:00'); never compare a temporal property for equality.
 - Use a LIMIT of at most 100 for ranking/list questions. For aggregate summaries, return only the requested groups.
 - For "revenue"/sales questions, use the stated delivered-order item GMV definition unless the user explicitly asks for payments.
 - Filter on status 'delivered' only for item GMV, delivery-time measures, or when the question says delivered; otherwise include orders of every status.
 - Do not combine item prices with payment values.
 - Round BRL totals to two decimal places with round(sum(value) * 100) / 100.
 - Use explicit, half-open datetime ranges for calendar periods (start inclusive, next period start exclusive); group months with substring(toString(dateValue), 0, 7).
+- For a year, quarter, or weekday, use the temporal accessors o.purchaseAt.year, o.purchaseAt.quarter, and o.purchaseAt.dayOfWeek (1 = Monday); they return integers. Cypher has no year(), month(), or DATEDIFF() functions.
 - For elapsed days between temporal values, use duration.inSeconds(start, end).seconds / 86400.0; do not use DATEDIFF.
 - For average delivery days, return count(o) and avg(duration.inSeconds(o.purchaseAt, o.deliveredAt).seconds / 86400.0); do not round or otherwise transform the average.
 - State the date/status assumptions in assumptions.
 - For a ranking, return the grouping field and rounded aggregate, then ORDER BY the aggregate DESC and LIMIT the requested count.
 - For a distribution, return the grouping field and aggregate count; use ORDER BY the grouping field for a stable result.
 - For an average plus sample size, return both count(...) and avg(...) in the same query.
-- For a "how many" question, return the count as a single aggregate, not the matching rows.
+- For a "how many" question, return the count as a single aggregate, not the matching rows; "how many different X" is count(DISTINCT x).
+- Never nest one aggregate inside another. For an average per order, seller, or customer, aggregate per entity in WITH first (WITH o, count(i) AS items), then RETURN avg(items).
+- To count groups that meet a threshold, aggregate per group in WITH, filter with WHERE, then RETURN count(...).
 
 Graph traversal reminders:
 - Delivered item GMV: (:Order {status: 'delivered'})-[:HAS_ITEM]->(:OrderItem).
 - Seller totals: continue from OrderItem with -[:SOLD_BY]->(:Seller).
+- Customer location: MATCH (c:Customer)-[:PLACED]->(o:Order) and filter on c.state or c.city; Order has no customer properties.
 - Category totals: continue from OrderItem with -[:OF_PRODUCT]->(:Product)-[:IN_CATEGORY]->(:Category).
 - Category ranking shape: MATCH (:Order {status: 'delivered'})-[:HAS_ITEM]->(i:OrderItem)-[:OF_PRODUCT]->(:Product)-[:IN_CATEGORY]->(c:Category) RETURN c.nameEnglish AS category, round(sum(i.price) * 100) / 100 AS gmv ORDER BY gmv DESC, category LIMIT 5.
 - Seller ranking shape: MATCH (:Order {status: 'delivered'})-[:HAS_ITEM]->(i:OrderItem)-[:SOLD_BY]->(s:Seller) RETURN s.sellerId AS sellerId, round(sum(i.price) * 100) / 100 AS gmv ORDER BY gmv DESC, sellerId LIMIT 5.
@@ -134,7 +144,8 @@ def chat_structured(
         "model": settings.ollama_model,
         "stream": False,
         "format": response_model.model_json_schema(),
-        "options": {"temperature": 0},
+        "options": {"temperature": 0, "num_ctx": settings.ollama_num_ctx},
+        "think": settings.ollama_think,
         "messages": messages,
     }
     try:

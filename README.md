@@ -27,11 +27,44 @@ individual request; latency varies, so this is not a latency benchmark.
 
 ## Verified benchmark result
 
-At commit `dde2911`, the Olist benchmark matched the expected results for
-**82 of 112 questions (73.2%)**. This is the measured result for this benchmark
-snapshot, not a guarantee of correctness for other datasets or questions. The
-suite's expected answers are tied to the imported Olist graph; generated Cypher
-and assumptions should still be reviewed.
+With the current prompt, `qwen2.5-coder:7b` matched the expected results for
+**91 of 112 questions (81.3%)**, up from 82 of 112 (73.2%) at commit `dde2911`.
+This is the measured result for this benchmark snapshot, not a guarantee of
+correctness for other datasets or questions. The suite's expected answers are
+tied to the imported Olist graph; generated Cypher and assumptions should still
+be reviewed.
+
+| Run | Tuning half | Check half | All 112 |
+|---|---|---|---|
+| Commit `dde2911` | 44/56 | 38/56 | 82/112 |
+| Current prompt | 49/56 | 42/56 | 91/112 |
+
+**The prompt was tuned against this benchmark.** The 112 cases were split by
+sorting their ids on SHA-256 hash. For the first 56, the generated queries were
+compared with the reference queries; for the other 56, only the totals were
+read. The added rules are general: temporal accessors such as
+`o.purchaseAt.year`, binding every referenced variable, `count(DISTINCT ...)`
+for "how many different", per-entity averages through `WITH`, datetime literals
+for calendar periods, the `PLACED` direction for customer location, and the
+stored `Order.status` and `Payment.type` values. They were still chosen by
+reading benchmark misses, so the check half's rise from 38 to 42 is the fairer
+estimate of the gain on new questions. Before this tuning, the prompt already
+included ranking and delivery-time query shapes that resemble benchmark
+questions.
+
+Newer models were tried on the tuning half with the same structured output,
+4,096-token context, and thinking turned off:
+
+| Model | Original prompt | Tuned prompt |
+|---|---|---|
+| `qwen2.5-coder:7b` | 44/56 | 49/56 |
+| `qwen3:8b` | 43/56 | 45/56 |
+| `qwen3.5:9b` | 33/56 | not run |
+
+`qwen3:8b` and `qwen3.5:9b` are reasoning models. With thinking on, one
+question took several times longer on the test machine (about 78 seconds for
+`qwen3.5:9b`), which is too slow for an interactive tool, so they were compared
+with thinking off. `qwen2.5-coder:7b` remains the default.
 
 ## Requirements
 
@@ -40,6 +73,8 @@ and assumptions should still be reviewed.
 - Ollama with `qwen2.5-coder:7b` available
 
 Ollama runs locally; this project does not require an external model API key.
+Requests use a 4,096-token context (`OLLAMA_NUM_CTX`), which keeps a 7–8B model
+entirely on an 8 GB GPU, and turn off model thinking (`OLLAMA_THINK=false`).
 
 ## Setup
 

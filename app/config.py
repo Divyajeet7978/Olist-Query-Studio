@@ -17,6 +17,9 @@ class Settings:
     neo4j_password: str = os.getenv("NEO4J_PASSWORD", "")
     ollama_base_url: str = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
     ollama_model: str = os.getenv("OLLAMA_MODEL", "qwen2.5-coder:7b")
+    # The prompt and one correction fit in 4K tokens; a larger window can push an 8B model off an 8 GB GPU
+    ollama_num_ctx: int = int(os.getenv("OLLAMA_NUM_CTX", "4096"))
+    ollama_think: bool = os.getenv("OLLAMA_THINK", "false").lower() == "true"
     api_base_url: str = os.getenv("API_BASE_URL", "http://localhost:8000")
     query_timeout_seconds: float = float(os.getenv("QUERY_TIMEOUT_SECONDS", "15"))
     max_result_rows: int = int(os.getenv("MAX_RESULT_ROWS", "200"))
