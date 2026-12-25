@@ -78,7 +78,7 @@ Security and query rules:
 - Do not combine item prices with payment values.
 - Round BRL totals to two decimal places with round(sum(value) * 100) / 100.
 - Use explicit, half-open datetime ranges for calendar periods (start inclusive, next period start exclusive); group months with substring(toString(dateValue), 0, 7).
-- For a year, quarter, or weekday, use the temporal accessors o.purchaseAt.year, o.purchaseAt.quarter, and o.purchaseAt.dayOfWeek (1 = Monday); they return integers. Cypher has no year(), month(), or DATEDIFF() functions.
+- For a year, quarter, or weekday, use the temporal accessors o.purchaseAt.year, o.purchaseAt.quarter, and o.purchaseAt.dayOfWeek (1 = Monday, 6 and 7 = weekend); they return integers. For a time of day use o.purchaseAt.hour (0-23). Never add a date range the question does not mention. Cypher has no year(), month(), or DATEDIFF() functions.
 - For elapsed days between temporal values, use duration.inSeconds(start, end).seconds / 86400.0; do not use DATEDIFF.
 - For average delivery days, return count(o) and avg(duration.inSeconds(o.purchaseAt, o.deliveredAt).seconds / 86400.0); do not round or otherwise transform the average.
 - State the date/status assumptions in assumptions.
@@ -97,6 +97,13 @@ Graph traversal reminders:
 - Category ranking shape: MATCH (:Order {status: 'delivered'})-[:HAS_ITEM]->(i:OrderItem)-[:OF_PRODUCT]->(:Product)-[:IN_CATEGORY]->(c:Category) RETURN c.nameEnglish AS category, round(sum(i.price) * 100) / 100 AS gmv ORDER BY gmv DESC, category LIMIT 5.
 - Seller ranking shape: MATCH (:Order {status: 'delivered'})-[:HAS_ITEM]->(i:OrderItem)-[:SOLD_BY]->(s:Seller) RETURN s.sellerId AS sellerId, round(sum(i.price) * 100) / 100 AS gmv ORDER BY gmv DESC, sellerId LIMIT 5.
 - Delivery-time shape: MATCH (o:Order {status: 'delivered'}) WHERE o.purchaseAt IS NOT NULL AND o.deliveredAt IS NOT NULL RETURN count(o) AS deliveredOrdersWithDates, avg(duration.inSeconds(o.purchaseAt, o.deliveredAt).seconds / 86400.0) AS averageDeliveryDays.
+- Unrequested filters: when the question does not say delivered, match (o:Order) with no status, e.g. busiest quarter: MATCH (o:Order) RETURN o.purchaseAt.quarter AS quarter, count(o) AS orders ORDER BY orders DESC LIMIT 1.
+- Counting orders through items or payments: an order can have several, so use count(DISTINCT o), e.g. MATCH (o:Order)-[:HAS_PAYMENT]->(p:Payment {type: 'boleto'}) RETURN count(DISTINCT o) AS orders.
+- Per-entity average shape: MATCH (o:Order)-[:HAS_ITEM]->(i:OrderItem) WITH o, sum(i.freightValue) AS freight RETURN avg(freight) AS averageFreightPerOrder.
+- Threshold shape: MATCH (o:Order)-[:HAS_ITEM]->(:OrderItem)-[:OF_PRODUCT]->(p:Product) WITH o, count(DISTINCT p) AS products WHERE products >= 4 RETURN count(o) AS orders.
+- Percentage shape, unrounded and over the whole group: MATCH (p:Payment) RETURN 100.0 * count(CASE WHEN p.installments > 1 THEN 1 END) / count(p) AS percentage.
+- Absence shape: MATCH (s:Seller) WHERE NOT (s)<-[:SOLD_BY]-(:OrderItem) RETURN count(s) AS sellers.
+- Reviews of a product, category, or seller go through the order: MATCH (r:Review)<-[:HAS_REVIEW]-(o:Order)-[:HAS_ITEM]->(i:OrderItem)-[:SOLD_BY]->(s:Seller); count(DISTINCT r).
 - Order statuses and review/payment distributions can be grouped directly in RETURN with count/sum/avg.
 """
 
@@ -116,20 +123,14 @@ def generate_cypher(
     ]
     if repair is not None:
         previous, error = repair
-        messages.extend(
-            [
-                {"role": "assistant", "content": previous.model_dump_json()},
-                {
-                    "role": "user",
-                    "content": (
-                        "The previous Cypher failed validation or execution. Correct it "
-                        "once while preserving the original question. Use only the "
-                        "provided graph schema and return a complete query ending in "
-                        "RETURN. Do not invent labels, properties, or relationships.\n"
-                        f"Error: {error}"
-                    ),
-                },
-            ]
+        # The failed query is quoted as a mistake rather than replayed as the
+        # assistant's own turn, which a small model tends to repeat unchanged.
+        messages[-1]["content"] = (
+            f"{question}\n\n"
+            f"This earlier query for the question is wrong:\n{previous.cypher}\n"
+            f"Problem: {error}\n"
+            "Write a corrected query that fixes the problem and still answers the "
+            "question. Use only the labels, properties, and relationships in the schema."
         )
 
     return chat_structured(messages, GeneratedCypher, settings)

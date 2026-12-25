@@ -27,7 +27,7 @@ individual request; latency varies, so this is not a latency benchmark.
 
 ## Verified benchmark result
 
-With the current prompt, `qwen2.5-coder:7b` matched the expected results for
+At commit `ee34e5f`, `qwen2.5-coder:7b` matched the expected results for
 **91 of 112 questions (81.3%)**, up from 82 of 112 (73.2%) at commit `dde2911`.
 This is the measured result for this benchmark snapshot, not a guarantee of
 correctness for other datasets or questions. The suite's expected answers are
@@ -37,7 +37,29 @@ be reviewed.
 | Run | Tuning half | Check half | All 112 |
 |---|---|---|---|
 | Commit `dde2911` | 44/56 | 38/56 | 82/112 |
-| Current prompt | 49/56 | 42/56 | 91/112 |
+| Commit `ee34e5f` | 49/56 | 42/56 | 91/112 |
+
+### Later safeguards, retry, and prompt changes
+
+These runs used the same model on a slower machine (4 GB GPU, Neo4j 5.26), where
+commit `ee34e5f` scored 89 rather than 91. Compare them with each other, not with
+the table above.
+
+| Version | Tuning half | Check half | All 112 | Fresh questions |
+|---|---|---|---|---|
+| Commit `ee34e5f` | 47/56 | 42/56 | 89/112 | 15/26 |
+| Added safeguards and retry changes | 52/56 | 42/56 | 94/112 | 18/26 |
+| Also added prompt examples and filter value correction | 53/56 | 42/56 | 95/112 | 21/26 |
+
+**The check half did not improve**, so the higher total comes entirely from the
+half used for tuning. The prompt examples were chosen from misses on a separate,
+unpublished set of 26 questions. The [fresh questions](./olist_fresh_questions.json) were
+written before any version was run on them and were not used for tuning, but they
+were written after the prompt examples and cover similar kinds of question, such as
+percentages and thresholds. With only 26 of them, 15 to 21 suggests an improvement
+on those kinds of question; it does not measure accuracy in general.
+
+### How the earlier prompt was tuned
 
 **The prompt was tuned against this benchmark.** The 112 cases were split by
 sorting their ids on SHA-256 hash. For the first 56, the generated queries were
@@ -124,6 +146,9 @@ Open the Streamlit URL printed in the terminal, usually `http://localhost:8501`.
 - Queries run in read mode with a transaction timeout; the response contains at most 200 rows.
 - Each query is first checked with `EXPLAIN`; one that names a label, relationship type, or property key missing from the database is rejected instead of silently returning no data.
 - A query that reads a property from the wrong node label, or follows a relationship in a direction the graph does not have, is rejected before it runs, so the correction attempt can fix it.
+- An arrow written backwards is reversed when the graph only has that relationship in the other direction, and a filter value that differs from one stored value only in case, accents, or separators is replaced with it. The response shows the corrected query.
+- A query that compares a datetime with another type, or compares anything with `null`, is rejected because it can never match.
+- A filter value that no node has, or a list returned for a "how many" question, triggers the correction attempt. If the result does not change, it is returned with a warning.
 - If a query fails validation or execution, the app makes one correction attempt, then validates and runs the revised query through the same safeguards.
 - The model may decline instead of writing a query: `clarification` when the question is missing a detail or has several readings, `unsupported` when the graph lacks the data or cannot establish the answer (for example salaries or fraud risk), and `unsafe` when the request asks to change data. Declined requests are never run.
 
@@ -133,9 +158,11 @@ The validator is a secondary check. Neo4j's privileges are the write barrier.
 
 The evaluation endpoint reports query preparation, execution, and result matching separately. Numeric values use a small tolerance. Column names and column order do not affect matching; row order is ignored for set-like results and checked for ranked results. Cases with an `expectedStatus` instead of expected rows check that the model declines the request with that status.
 
-Every attempt is recorded with its Cypher, whether it passed validation, and an error category (`validation`, `unknown_schema`, `wrong_label_property`, `wrong_direction`, `database`, or `empty_column`) rather than the raw error text. The evaluation reports how many questions needed a correction and how many of those then matched. Pass `"max_attempts": 1` to `/api/evaluate`, or clear the checkbox in the UI, to measure a no-retry baseline with the same safeguards.
+Every attempt is recorded with its Cypher, whether it passed validation, and an error category (`validation`, `unknown_schema`, `wrong_label_property`, `wrong_direction`, `wrong_type`, `database`, `unmatched_value`, `empty_column`, or `not_a_count`) rather than the raw error text. The evaluation reports how many questions needed a correction and how many of those then matched. Pass `"max_attempts": 1` to `/api/evaluate`, or clear the checkbox in the UI, to measure a no-retry baseline with the same safeguards.
 
-Run the tests with `.\.venv\Scripts\python.exe -m pytest`. When the local Neo4j database is reachable, the integration tests also run every benchmark's `referenceCypher` and confirm it still returns the expected rows, which catches drift after a re-import; otherwise they are skipped.
+To score the two benchmark halves and the fresh questions separately, run `.\.venv\Scripts\python.exe scripts\run_benchmark.py`.
+
+Run the tests with `.\.venv\Scripts\python.exe -m pytest`. When the local Neo4j database is reachable, the integration tests also run every benchmark and fresh question's `referenceCypher` and confirm it still returns the expected rows, which catches drift after a re-import; otherwise they are skipped.
 
 The benchmark covers orders, delivery, customers, sellers, products, payments, and reviews, and is tied to this imported dataset. Passing it does not establish that every generated query is correct; review the Cypher and assumptions for questions outside the benchmark.
 

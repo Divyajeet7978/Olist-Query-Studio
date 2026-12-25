@@ -277,3 +277,63 @@ def test_evaluation_reports_corrected_and_recovered_cases(monkeypatch) -> None:
     assert received["max_attempts"] == 1
     assert body["corrected"] == 2
     assert body["recovered"] == 1
+
+
+def test_unmatched_filter_value_triggers_one_repair(monkeypatch) -> None:
+    import app.query_pipeline as pipeline
+
+    repairs = _patch(
+        monkeypatch,
+        [_generated("MATCH (n) RETURN 1 AS a"), _generated("MATCH (n) RETURN 2 AS a")],
+        [([{"orders": 0}], False), ([{"orders": 625}], False)],
+    )
+    warnings = iter([["No Order has status = 'cancelled'."], []])
+    monkeypatch.setattr(
+        pipeline,
+        "resolve_filter_values",
+        lambda query, parameters, settings: (query, parameters, next(warnings)),
+    )
+
+    result = generate_and_run("How many cancelled orders?", Settings())
+
+    assert result.rows == [{"orders": 625}]
+    assert result.warnings == []
+    assert "cancelled" in repairs[1][1]
+    assert [a.error_category for a in result.attempts] == ["unmatched_value", None]
+
+
+@pytest.mark.parametrize(
+    ("question", "corrected"),
+    [
+        ("How many sellers sold 100 items?", True),
+        ("How many orders are there in each status?", False),
+        ("Which sellers sold 100 items?", False),
+    ],
+)
+def test_list_for_a_single_count_question_triggers_one_repair(
+    monkeypatch, question: str, corrected: bool
+) -> None:
+    listed = [{"seller": "a"}, {"seller": "b"}]
+    _patch(
+        monkeypatch,
+        [_generated("MATCH (n) RETURN 1 AS a"), _generated("MATCH (n) RETURN 2 AS a")],
+        [(listed, False), ([{"sellers": 2}], False)],
+    )
+
+    result = generate_and_run(question, Settings())
+
+    assert result.rows == ([{"sellers": 2}] if corrected else listed)
+
+
+def test_repair_prompt_does_not_replay_the_failed_query_as_an_answer(monkeypatch) -> None:
+    import app.ollama_client as client
+
+    sent = {}
+    monkeypatch.setattr(
+        client, "chat_structured", lambda messages, model, settings: sent.update(m=messages)
+    )
+
+    client.generate_cypher("How many?", Settings(), repair=(_generated("MATCH (n) BAD"), "boom"))
+
+    assert [message["role"] for message in sent["m"]] == ["system", "user"]
+    assert all(text in sent["m"][1]["content"] for text in ("How many?", "MATCH (n) BAD", "boom"))

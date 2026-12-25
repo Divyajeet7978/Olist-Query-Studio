@@ -1,0 +1,346 @@
+{
+  "dataset": "Olist Brazilian E-Commerce Public Dataset",
+  "cases": [
+    {
+      "id": "fresh-0",
+      "question": "What percentage of payments were made by credit card?",
+      "referenceCypher": "MATCH (p:Payment) RETURN 100.0*sum(CASE WHEN p.type='credit_card' THEN 1 ELSE 0 END)/count(p) AS x",
+      "expectedRows": [
+        {
+          "x": 73.92237645110987
+        }
+      ],
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-1",
+      "question": "What percentage of sellers are located in SP?",
+      "referenceCypher": "MATCH (s:Seller) RETURN 100.0*sum(CASE WHEN s.state='SP' THEN 1 ELSE 0 END)/count(s) AS x",
+      "expectedRows": [
+        {
+          "x": 59.74151857835218
+        }
+      ],
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-2",
+      "question": "How many orders contain at least one item priced above 1000 BRL?",
+      "referenceCypher": "MATCH (o:Order)-[:HAS_ITEM]->(i:OrderItem) WHERE i.price>1000 RETURN count(DISTINCT o) AS x",
+      "expectedRows": [
+        {
+          "x": 820
+        }
+      ],
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-3",
+      "question": "How many orders used more than one payment?",
+      "referenceCypher": "MATCH (o:Order)-[:HAS_PAYMENT]->(p:Payment) WITH o,count(p) AS n WHERE n>1 RETURN count(o) AS x",
+      "expectedRows": [
+        {
+          "x": 2961
+        }
+      ],
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-4",
+      "question": "What is the average number of different products sold per seller? Give just the average.",
+      "referenceCypher": "MATCH (s:Seller)<-[:SOLD_BY]-(:OrderItem)-[:OF_PRODUCT]->(p:Product) WITH s,count(DISTINCT p) AS n RETURN avg(n) AS x",
+      "expectedRows": [
+        {
+          "x": 11.130210016155084
+        }
+      ],
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-5",
+      "question": "Which hour of the day has the most order purchases? Give the hour and the number of orders.",
+      "referenceCypher": "MATCH (o:Order) RETURN o.purchaseAt.hour AS h,count(o) AS n ORDER BY n DESC LIMIT 1",
+      "expectedRows": [
+        {
+          "h": 16,
+          "n": 6675
+        }
+      ],
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-6",
+      "question": "How many orders have no items?",
+      "referenceCypher": "MATCH (o:Order) WHERE NOT (o)-[:HAS_ITEM]->(:OrderItem) RETURN count(o) AS x",
+      "expectedRows": [
+        {
+          "x": 775
+        }
+      ],
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-7",
+      "question": "What was the total freight value for orders delivered to customers in Bahia (BA)? Give just the total.",
+      "referenceCypher": "MATCH (:Customer {state:'BA'})-[:PLACED]->(:Order {status:'delivered'})-[:HAS_ITEM]->(i:OrderItem) RETURN round(sum(i.freightValue)*100)/100 AS x",
+      "expectedRows": [
+        {
+          "x": 97553.67
+        }
+      ],
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-8",
+      "question": "How many customers are in Belo Horizonte, counting each person once?",
+      "referenceCypher": "MATCH (c:Customer {city:'belo horizonte'}) RETURN count(DISTINCT c.uniqueCustomerId) AS x",
+      "expectedRows": [
+        {
+          "x": 2672
+        }
+      ],
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-9",
+      "question": "What is the average review score for orders from customers in RJ? Give just the average.",
+      "referenceCypher": "MATCH (:Customer {state:'RJ'})-[:PLACED]->(:Order)-[:HAS_REVIEW]->(r:Review) RETURN avg(r.score) AS x",
+      "expectedRows": [
+        {
+          "x": 3.8749706227967176
+        }
+      ],
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-10",
+      "question": "Which three sellers had the most distinct orders? Give the seller ID and the order count.",
+      "referenceCypher": "MATCH (o:Order)-[:HAS_ITEM]->(:OrderItem)-[:SOLD_BY]->(s:Seller) RETURN s.sellerId AS s,count(DISTINCT o) AS n ORDER BY n DESC LIMIT 3",
+      "expectedRows": [
+        {
+          "s": "6560211a19b47992c3666cc44a7e94c0",
+          "n": 1854
+        },
+        {
+          "s": "4a3ca9315b744ce9f8e9374361493884",
+          "n": 1806
+        },
+        {
+          "s": "cc419e0650a3c5ba77189a1882b7556a",
+          "n": 1706
+        }
+      ],
+      "ordered": true,
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-11",
+      "question": "How many reviews were created in March 2018?",
+      "referenceCypher": "MATCH (r:Review) WHERE r.createdAt>=datetime('2018-03-01T00:00:00') AND r.createdAt<datetime('2018-04-01T00:00:00') RETURN count(r) AS x",
+      "expectedRows": [
+        {
+          "x": 7803
+        }
+      ],
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-12",
+      "question": "What is the cheapest item price?",
+      "referenceCypher": "MATCH (i:OrderItem) RETURN min(i.price) AS x",
+      "expectedRows": [
+        {
+          "x": 0.85
+        }
+      ],
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-13",
+      "question": "How many products weigh more than 10 kilograms?",
+      "referenceCypher": "MATCH (p:Product) WHERE p.weightGrams>10000 RETURN count(p) AS x",
+      "expectedRows": [
+        {
+          "x": 1891
+        }
+      ],
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-14",
+      "question": "How many products are in the toys category?",
+      "referenceCypher": "MATCH (p:Product)-[:IN_CATEGORY]->(:Category {nameEnglish:'toys'}) RETURN count(p) AS x",
+      "expectedRows": [
+        {
+          "x": 1411
+        }
+      ],
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-15",
+      "question": "How many different sellers sold items in the watches gifts category?",
+      "referenceCypher": "MATCH (s:Seller)<-[:SOLD_BY]-(:OrderItem)-[:OF_PRODUCT]->(:Product)-[:IN_CATEGORY]->(:Category {nameEnglish:'watches_gifts'}) RETURN count(DISTINCT s) AS x",
+      "expectedRows": [
+        {
+          "x": 101
+        }
+      ],
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-16",
+      "question": "How many orders took longer than 30 days to be delivered after purchase?",
+      "referenceCypher": "MATCH (o:Order {status:'delivered'}) WHERE duration.inSeconds(o.purchaseAt,o.deliveredAt).seconds/86400.0>30 RETURN count(o) AS x",
+      "expectedRows": [
+        {
+          "x": 4550
+        }
+      ],
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-17",
+      "question": "What is the highest total payment value of any single order?",
+      "referenceCypher": "MATCH (o:Order)-[:HAS_PAYMENT]->(p:Payment) WITH o,sum(p.value) AS v RETURN max(v) AS x",
+      "expectedRows": [
+        {
+          "x": 13664.08
+        }
+      ],
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-18",
+      "question": "How many orders were approved on a different calendar day than they were purchased?",
+      "referenceCypher": "MATCH (o:Order) WHERE date(o.approvedAt)<>date(o.purchaseAt) RETURN count(o) AS x",
+      "expectedRows": [
+        {
+          "x": 30550
+        }
+      ],
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-19",
+      "question": "How many cities have at least 1000 unique customers?",
+      "referenceCypher": "MATCH (c:Customer) WITH c.city AS k,count(DISTINCT c.uniqueCustomerId) AS n WHERE n>=1000 RETURN count(k) AS x",
+      "expectedRows": [
+        {
+          "x": 9
+        }
+      ],
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-20",
+      "question": "Which two payment types have the highest total payment value? Give the type and the total.",
+      "referenceCypher": "MATCH (p:Payment) RETURN p.type AS t,round(sum(p.value)*100)/100 AS v ORDER BY v DESC LIMIT 2",
+      "expectedRows": [
+        {
+          "t": "credit_card",
+          "v": 12542084.19
+        },
+        {
+          "t": "boleto",
+          "v": 2869361.27
+        }
+      ],
+      "ordered": true,
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-21",
+      "question": "How many reviews have a title but no message?",
+      "referenceCypher": "MATCH (r:Review) WHERE r.title IS NOT NULL AND r.message IS NULL RETURN count(r) AS x",
+      "expectedRows": [
+        {
+          "x": 1729
+        }
+      ],
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-22",
+      "question": "What is the average item price in the computers category? Give just the average.",
+      "referenceCypher": "MATCH (i:OrderItem)-[:OF_PRODUCT]->(:Product)-[:IN_CATEGORY]->(:Category {nameEnglish:'computers'}) RETURN avg(i.price) AS x",
+      "expectedRows": [
+        {
+          "x": 1098.3405418719215
+        }
+      ],
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-23",
+      "question": "How many orders were purchased in each month of 2018? Give the month as YYYY-MM.",
+      "referenceCypher": "MATCH (o:Order) WHERE o.purchaseAt >= datetime('2018-01-01T00:00:00') AND o.purchaseAt < datetime('2019-01-01T00:00:00') RETURN substring(toString(o.purchaseAt),0,7) AS m,count(o) AS n ORDER BY m",
+      "expectedRows": [
+        {
+          "m": "2018-01",
+          "n": 7269
+        },
+        {
+          "m": "2018-02",
+          "n": 6728
+        },
+        {
+          "m": "2018-03",
+          "n": 7211
+        },
+        {
+          "m": "2018-04",
+          "n": 6939
+        },
+        {
+          "m": "2018-05",
+          "n": 6873
+        },
+        {
+          "m": "2018-06",
+          "n": 6167
+        },
+        {
+          "m": "2018-07",
+          "n": 6292
+        },
+        {
+          "m": "2018-08",
+          "n": 6512
+        },
+        {
+          "m": "2018-09",
+          "n": 16
+        },
+        {
+          "m": "2018-10",
+          "n": 4
+        }
+      ],
+      "ordered": true,
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-24",
+      "question": "What was the first purchase date of any order? Give the timestamp.",
+      "referenceCypher": "MATCH (o:Order) RETURN min(o.purchaseAt) AS x",
+      "expectedRows": [
+        {
+          "x": "2016-09-04T21:15:19.000000000+00:00"
+        }
+      ],
+      "numericTolerance": 1e-06
+    },
+    {
+      "id": "fresh-25",
+      "question": "How many sellers have never had an item in a canceled order?",
+      "referenceCypher": "MATCH (s:Seller) WHERE NOT (s)<-[:SOLD_BY]-(:OrderItem)<-[:HAS_ITEM]-(:Order {status:'canceled'}) RETURN count(s) AS x",
+      "expectedRows": [
+        {
+          "x": 2766
+        }
+      ],
+      "numericTolerance": 1e-06
+    }
+  ]
+}

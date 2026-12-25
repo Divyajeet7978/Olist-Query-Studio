@@ -1,13 +1,22 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
 from app.config import Settings
-from app.cypher import CypherValidationError, validate_read_query
+from app.cypher import CypherValidationError, finish_with_return, validate_read_query
 from app.models import GeneratedCypher, QueryAttempt
-from app.neo4j_client import DatabaseQueryError, run_read_query
+from app.neo4j_client import (
+    DatabaseQueryError,
+    correct_directions,
+    resolve_filter_values,
+    run_read_query,
+)
 from app.ollama_client import generate_cypher
+
+_SINGLE_COUNT_QUESTION = re.compile(r"\s*how many\b", re.IGNORECASE)
+_GROUPING_WORD = re.compile(r"\b(?:each|every|per|by|and|which|list)\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -32,6 +41,19 @@ def _empty_column_warnings(rows: list[dict[str, Any]]) -> list[str]:
     ]
 
 
+def _count_warnings(question: str, rows: list[dict[str, Any]]) -> list[str]:
+    if (
+        len(rows) < 2
+        or not _SINGLE_COUNT_QUESTION.match(question)
+        or _GROUPING_WORD.search(question)
+    ):
+        return []
+    return [
+        f"The question asks for one number but the query returned {len(rows)} rows; "
+        "return a single count(...) of them with no other column and no LIMIT."
+    ]
+
+
 def generate_and_run(
     question: str, settings: Settings, max_attempts: int = 2
 ) -> QueryExecution:
@@ -45,8 +67,13 @@ def generate_and_run(
 
         cypher: str | None = None
         try:
-            cypher = validate_read_query(generated.cypher)
-            rows, truncated = run_read_query(cypher, generated.parameters, settings)
+            cypher = validate_read_query(finish_with_return(generated.cypher))
+            cypher = correct_directions(cypher, settings)
+            cypher, parameters, unmatched = resolve_filter_values(
+                cypher, generated.parameters, settings
+            )
+            generated = generated.model_copy(update={"parameters": parameters})
+            rows, truncated = run_read_query(cypher, parameters, settings)
         except (CypherValidationError, DatabaseQueryError) as exc:
             attempts.append(
                 QueryAttempt(
@@ -69,12 +96,25 @@ def generate_and_run(
             )
             continue
 
-        warnings = _empty_column_warnings(rows)
+        empty_columns = _empty_column_warnings(rows)
+        not_a_count = _count_warnings(question, rows)
+        warnings = unmatched + empty_columns + not_a_count
         attempts.append(
             QueryAttempt(
                 cypher=cypher,
                 validation_passed=True,
-                error_category="empty_column" if warnings else None,
+                error_category=next(
+                    (
+                        category
+                        for category, found in (
+                            ("unmatched_value", unmatched),
+                            ("empty_column", empty_columns),
+                            ("not_a_count", not_a_count),
+                        )
+                        if found
+                    ),
+                    None,
+                ),
             )
         )
         execution = QueryExecution(
@@ -94,7 +134,7 @@ def generate_and_run(
             repair=(
                 generated,
                 " ".join(warnings)
-                + " If null is the correct answer, return the same query.",
+                + " If this result is the correct answer, return the same query.",
             ),
         )
 
