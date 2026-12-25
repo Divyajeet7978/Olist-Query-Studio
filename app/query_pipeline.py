@@ -5,7 +5,13 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.config import Settings
-from app.cypher import CypherValidationError, finish_with_return, validate_read_query
+from app.cypher import (
+    CypherValidationError,
+    find_mislabelled_averages,
+    finish_with_return,
+    use_temporal_accessors,
+    validate_read_query,
+)
 from app.models import GeneratedCypher, QueryAttempt
 from app.neo4j_client import (
     DatabaseQueryError,
@@ -67,7 +73,9 @@ def generate_and_run(
 
         cypher: str | None = None
         try:
-            cypher = validate_read_query(finish_with_return(generated.cypher))
+            cypher = validate_read_query(
+                use_temporal_accessors(finish_with_return(generated.cypher))
+            )
             cypher = correct_directions(cypher, settings)
             cypher, parameters, unmatched = resolve_filter_values(
                 cypher, generated.parameters, settings
@@ -98,7 +106,8 @@ def generate_and_run(
 
         empty_columns = _empty_column_warnings(rows)
         not_a_count = _count_warnings(question, rows)
-        warnings = unmatched + empty_columns + not_a_count
+        mislabelled = find_mislabelled_averages(cypher)
+        warnings = unmatched + empty_columns + not_a_count + mislabelled
         attempts.append(
             QueryAttempt(
                 cypher=cypher,
@@ -110,6 +119,7 @@ def generate_and_run(
                             ("unmatched_value", unmatched),
                             ("empty_column", empty_columns),
                             ("not_a_count", not_a_count),
+                            ("mislabelled_average", mislabelled),
                         )
                         if found
                     ),

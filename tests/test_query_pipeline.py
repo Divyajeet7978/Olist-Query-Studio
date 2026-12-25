@@ -337,3 +337,21 @@ def test_repair_prompt_does_not_replay_the_failed_query_as_an_answer(monkeypatch
 
     assert [message["role"] for message in sent["m"]] == ["system", "user"]
     assert all(text in sent["m"][1]["content"] for text in ("How many?", "MATCH (n) BAD", "boom"))
+
+
+def test_sum_named_as_an_average_triggers_one_repair(monkeypatch) -> None:
+    repairs = _patch(
+        monkeypatch,
+        [
+            _generated("MATCH (p:Payment) RETURN sum(p.value) AS averageValue"),
+            _generated("MATCH (p:Payment) RETURN avg(p.value) AS averageValue"),
+        ],
+        [([{"averageValue": 900.0}], False), ([{"averageValue": 145.0}], False)],
+    )
+
+    result = generate_and_run("What is the average payment?", Settings())
+
+    assert result.rows == [{"averageValue": 145.0}]
+    assert result.warnings == []
+    assert "averageValue" in repairs[1][1]
+    assert [a.error_category for a in result.attempts] == ["mislabelled_average", None]

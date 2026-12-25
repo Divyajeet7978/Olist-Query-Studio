@@ -40,6 +40,13 @@ _NULL_COMPARISON = re.compile(r"(?:=|<>)\s*null\b", re.IGNORECASE)
 _INLINE_NULL = re.compile(r":\s*null\s*(?=,|$)", re.IGNORECASE)
 _PROPERTY_ACCESS = re.compile(r"(?<![\w.])([A-Za-z_]\w*)\.([A-Za-z_]\w*)")
 
+_DATE_FUNCTION = re.compile(
+    r"(?<![\w.])(year|quarter|month)\s*\(\s*([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)\s*\)",
+    re.IGNORECASE,
+)
+_AVERAGE_ALIAS = re.compile(r"\bAS\s+(\w*(?:avg|average)\w*)", re.IGNORECASE)
+# Any division except the "/ 100" that rounds to two decimals.
+_DIVISION = re.compile(r"/(?!\s*100(?:\.0)?(?![\w.]))")
 
 _MAP_LITERAL = re.compile(r"\{[^{}]*\}")
 _NODE = r"\(\s*([A-Za-z_]\w*)?\s*(?::\s*([A-Za-z_]\w*))?\s*\)"
@@ -232,6 +239,54 @@ def finish_with_return(query: str) -> str:
     if re.search(r"\b(?:WHERE|MATCH)\b", code[end:], re.IGNORECASE):
         return query
     return f"{query[:start]}RETURN{query[end:]}"
+
+
+def use_temporal_accessors(query: str) -> str:
+    """Rewrite SQL date functions such as ``year(x)`` as ``x.year``.
+
+    Parameters
+    ----------
+    query : str
+        The Cypher query.
+
+    Returns
+    -------
+    str
+        The query with ``year``, ``quarter`` and ``month`` calls replaced.
+    """
+    # Blank out strings without moving the remaining text.
+    code = _STRING_LITERAL.sub(lambda match: " " * len(match.group(0)), query)
+    for match in reversed(list(_DATE_FUNCTION.finditer(code))):
+        accessor = f"{match.group(2)}.{match.group(1).lower()}"
+        query = query[: match.start()] + accessor + query[match.end() :]
+    return query
+
+
+def find_mislabelled_averages(query: str) -> list[str]:
+    """Find columns named as an average in a query that only sums.
+
+    Parameters
+    ----------
+    query : str
+        The Cypher query.
+
+    Returns
+    -------
+    list[str]
+        One message per mislabelled column.
+    """
+    code = _STRING_LITERAL.sub("''", query)
+    if (
+        not re.search(r"\bsum\s*\(", code, re.IGNORECASE)
+        or re.search(r"\bavg\s*\(", code, re.IGNORECASE)
+        or _DIVISION.search(code)
+    ):
+        return []
+    return [
+        f"Column {alias} is named as an average but the query only sums; "
+        "use avg(...) for an average."
+        for alias in dict.fromkeys(_AVERAGE_ALIAS.findall(code))
+    ]
 
 
 def validate_read_query(query: str) -> str:

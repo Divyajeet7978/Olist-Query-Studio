@@ -7,8 +7,10 @@ from app.cypher import (
     find_label_property_mismatches,
     find_relationship_direction_mismatches,
     find_value_filters,
+    find_mislabelled_averages,
     finish_with_return,
     replace_filter_value,
+    use_temporal_accessors,
     validate_read_query,
 )
 
@@ -314,3 +316,39 @@ def test_turns_a_final_with_into_return() -> None:
 )
 def test_leaves_complete_and_unfixable_queries_alone(query: str) -> None:
     assert finish_with_return(query) == query
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("MATCH (o:Order) RETURN quarter(o.purchaseAt) AS q", "MATCH (o:Order) RETURN o.purchaseAt.quarter AS q"),
+        ("MATCH (o:Order) WITH o.purchaseAt AS d RETURN YEAR( d ), month(d)", "MATCH (o:Order) WITH o.purchaseAt AS d RETURN d.year, d.month"),
+        ("MATCH (r:Review {title: 'year(x)'}) RETURN r.title", "MATCH (r:Review {title: 'year(x)'}) RETURN r.title"),
+        ("MATCH (o:Order) RETURN o.purchaseAt.year AS year", "MATCH (o:Order) RETURN o.purchaseAt.year AS year"),
+    ],
+)
+def test_rewrites_date_functions_as_accessors(query: str, expected: str) -> None:
+    assert use_temporal_accessors(query) == expected
+
+
+def test_finds_a_sum_named_as_an_average() -> None:
+    messages = find_mislabelled_averages(
+        "MATCH (p:Payment) RETURN p.type AS type, round(sum(p.value) * 100) / 100 AS averageValue"
+    )
+
+    assert len(messages) == 1
+    assert "averageValue" in messages[0]
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "MATCH (p:Payment) RETURN avg(p.value) AS averageValue",
+        "MATCH (p:Payment) RETURN sum(p.value) / count(p) AS averageValue",
+        "MATCH (p:Payment) RETURN sum(p.value) / 1000 AS averageValue",
+        "MATCH (p:Payment) RETURN round(sum(p.value) * 100) / 100 AS total",
+        "MATCH (o:Order)-[:HAS_ITEM]->(i) WITH o, sum(i.price) AS t RETURN avg(t) AS averageOrder",
+    ],
+)
+def test_accepts_real_averages_and_plain_sums(query: str) -> None:
+    assert find_mislabelled_averages(query) == []
