@@ -27,12 +27,16 @@ individual request; latency varies, so this is not a latency benchmark.
 
 ## Verified benchmark result
 
-At commit `ee34e5f`, `qwen2.5-coder:7b` matched the expected results for
-**91 of 112 questions (81.3%)**, up from 82 of 112 (73.2%) at commit `dde2911`.
+At commit `8acbcbd`, `qwen2.5-coder:7b` matched the expected results for
+**94 of 112 questions (83.9%)**, up from 90 of 112 (80.4%) for commit `ee34e5f`
+run the same day on the same machine. The gain came from the half used for tuning;
+the check half did not improve (41 of 56, from 42).
 This is the measured result for this benchmark snapshot, not a guarantee of
 correctness for other datasets or questions. The suite's expected answers are
 tied to the imported Olist graph; generated Cypher and assumptions should still
 be reviewed.
+
+Earlier runs on the same machine:
 
 | Run | Tuning half | Check half | All 112 |
 |---|---|---|---|
@@ -59,16 +63,23 @@ were written after the prompt examples and cover similar kinds of question, such
 percentages and thresholds. With only 26 of them, 15 to 21 suggests an improvement
 on those kinds of question; it does not measure accuracy in general.
 
-Both versions were then run on the original machine (8 GB GPU, Neo4j 2026.09):
+These versions were run on the original machine (8 GB GPU, Neo4j 2026.09):
 
 | Version | Tuning half | Check half | All 112 | Fresh questions |
 |---|---|---|---|---|
 | Commit `ee34e5f` | 48/56 | 42/56 | 90/112 | 17/26 |
 | Commit `d6b3533` | 52/56 | 41/56 | 93/112 | 21/26 |
+| Commit `8acbcbd` | 53/56 | 41/56 | 94/112 | 21/26 |
 
 The check half did not improve here either: it fell by one question, which is too
 small a change to interpret from one run each. The rerun of `ee34e5f` scored 90, not
 the 91 reported above.
+
+Commit `8acbcbd` added the date function rewrite and the check for sums labelled as
+averages. Its one extra correct answer is within the variation between runs. Both
+were written after reading tuning-half misses. The average check fixed the question
+it was written for in three of three repeat runs; the date rewrite did not fix its
+question.
 
 ### How the earlier prompt was tuned
 
@@ -158,6 +169,7 @@ Open the Streamlit URL printed in the terminal, usually `http://localhost:8501`.
 - Each query is first checked with `EXPLAIN`; one that names a label, relationship type, or property key missing from the database is rejected instead of silently returning no data.
 - A query that reads a property from the wrong node label, or follows a relationship in a direction the graph does not have, is rejected before it runs, so the correction attempt can fix it.
 - An arrow written backwards is reversed when the graph only has that relationship in the other direction, and a filter value that differs from one stored value only in case, accents, or separators is replaced with it. The response shows the corrected query.
+- `year(x)`, `quarter(x)`, and `month(x)`, which Cypher does not have, are rewritten as `x.year`, `x.quarter`, and `x.month`. A column named as an average in a query that only sums triggers the correction attempt.
 - A query that compares a datetime with another type, or compares anything with `null`, is rejected because it can never match.
 - A filter value that no node has, or a list returned for a "how many" question, triggers the correction attempt. If the result does not change, it is returned with a warning.
 - If a query fails validation or execution, the app makes one correction attempt, then validates and runs the revised query through the same safeguards.
