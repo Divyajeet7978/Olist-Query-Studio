@@ -59,6 +59,17 @@ were written after the prompt examples and cover similar kinds of question, such
 percentages and thresholds. With only 26 of them, 15 to 21 suggests an improvement
 on those kinds of question; it does not measure accuracy in general.
 
+Both versions were then run on the original machine (8 GB GPU, Neo4j 2026.09):
+
+| Version | Tuning half | Check half | All 112 | Fresh questions |
+|---|---|---|---|---|
+| Commit `ee34e5f` | 48/56 | 42/56 | 90/112 | 17/26 |
+| Commit `d6b3533` | 52/56 | 41/56 | 93/112 | 21/26 |
+
+The check half did not improve here either: it fell by one question, which is too
+small a change to interpret from one run each. The rerun of `ee34e5f` scored 90, not
+the 91 reported above.
+
 ### How the earlier prompt was tuned
 
 **The prompt was tuned against this benchmark.** The 112 cases were split by
